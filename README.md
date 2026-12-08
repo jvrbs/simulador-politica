@@ -3,7 +3,7 @@
 **Um sandbox de estratégia política e simulação nacional, em um mundo fictício que evolui independentemente do jogador.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. A documentação inicial está em desenvolvimento e a implementação do jogo ainda não foi iniciada.
+> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. O bootstrap P1.0 está implementado e abre uma tela inicial. O próximo marco é P1.1, geração procedural do mundo.
 
 ## Sobre o jogo
 
@@ -50,7 +50,7 @@ Diplomacia formal, tratados comerciais, sanções, alianças, exigências diplom
 
 ## Arquitetura
 
-O projeto adota um monólito modular. O motor de simulação em TypeScript é independente da interface React e das APIs do navegador. Ele concentra as regras e o estado autoritativo do jogo; a UI envia comandos e apresenta snapshots de leitura.
+O projeto adota um monólito modular. No bootstrap, o motor em TypeScript já está separado da interface React e das APIs do navegador. Na arquitetura planejada, ele concentra as regras e o estado autoritativo do jogo, enquanto a UI envia comandos e apresenta snapshots de leitura.
 
 ```mermaid
 flowchart TD
@@ -63,63 +63,86 @@ flowchart TD
 
 A execução inicial será local na thread principal. Um adaptador com Web Worker poderá ser introduzido posteriormente sem alterar as regras de domínio.
 
-Estrutura prevista, a ser criada incrementalmente:
+### Estrutura atual
 
 ```text
-src/
-├── engine/          # Estado, regras, geração, sistemas e IA
-├── application/     # Sessão, relógio, store e coordenação dos saves
-├── infrastructure/  # Adaptadores de execução e persistência
-└── ui/              # Telas, componentes, hooks, mapa e estilos
-
-tests/               # Testes conforme as entregas
+.
+├── index.html
+├── package.json e package-lock.json
+├── .nvmrc e .gitignore
+├── eslint.config.js, vite.config.ts e vitest.config.ts
+├── tsconfig.json, tsconfig.app.json e tsconfig.node.json
+├── src/
+│   ├── main.tsx
+│   ├── engine/
+│   │   └── version.ts
+│   └── ui/
+│       ├── App.tsx
+│       ├── components/
+│       │   ├── Welcome.tsx
+│       │   └── Welcome.module.css
+│       └── styles/
+│           └── global.css
+└── tests/
+    ├── engine/
+    │   └── version.test.ts
+    └── infrastructure.test.ts
 ```
 
 A lógica de negócio não deve ser implementada dentro de componentes React. O motor deve permitir testes e simulações headless, com aleatoriedade controlada pela seed e pelo estado do gerador. Veja [ARCHITECTURE.md](ARCHITECTURE.md) para os detalhes.
 
 ## Executar localmente
 
-> **Status:** instruções previstas para após o bootstrap P1.0. O projeto ainda não possui uma aplicação executável nem scripts confirmados. Não execute estes comandos em um repositório que contenha apenas os documentos.
-
 ### Pré-requisitos
 
-- Git.
-- Node.js em uma versão estável compatível com as dependências selecionadas no bootstrap.
-- npm e um navegador desktop moderno.
+- Git, Node.js `26.14.0`, npm `11.21.3` e um navegador desktop moderno.
+- NVM é opcional e permite selecionar a versão do Node.js registrada em `.nvmrc`.
+- A instalação inicial pode precisar de acesso ao registry npm. Após a instalação, o aplicativo e as verificações rodam localmente.
 
-As versões efetivamente suportadas serão registradas quando o projeto for inicializado. Para verificar o ambiente:
+Com o NVM disponível no terminal, execute na raiz do repositório:
 
 ```bash
+nvm install
+nvm use
 node --version
 npm --version
-git --version
 ```
 
-Após o bootstrap, com o repositório clonado, terminal aberto na raiz e `package-lock.json` versionado:
+O NVM lê `.nvmrc` nesses dois comandos. Se o Node.js já estiver instalado por outro método, use as versões de referência acima. Instale as dependências a partir do lockfile e inicie o servidor:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-Abra o endereço local informado pelo Vite no terminal. A instalação inicial de dependências pode precisar de internet; o jogo não dependerá de serviços externos durante a execução.
+Abra o endereço local informado pelo Vite no terminal. Para conferir a build, execute `npm run build` e depois `npm run preview`.
 
-Para verificar o código e gerar uma build:
+| Comando | O que executa |
+| --- | --- |
+| `npm run dev` | Servidor de desenvolvimento local com atualização ao editar arquivos. |
+| `npm run lint` | ESLint, com falha também em caso de avisos. |
+| `npm run typecheck` | Verificação de tipos com TypeScript estrito. |
+| `npm run test` | Testes em Node.js em uma única execução. |
+| `npm run test:watch` | Testes em modo de observação. |
+| `npm run build` | Verificação de tipos e geração da versão de produção em `dist/`. |
+| `npm run preview` | Servidor local para inspecionar a build já gerada. |
+| `npm run check` | Lint, typecheck, testes e build em sequência, com interrupção na primeira falha. |
 
-```bash
-npm run typecheck
-npm run lint
-npm run test
-npm run build
-```
+### Versões do bootstrap
 
-Para visualizar a build localmente:
+| Ferramenta ou dependência direta | Versão validada |
+| --- | --- |
+| Node.js / npm | 26.14.0 / 11.21.3 |
+| React / React DOM | 19.3.1 / 19.3.1 |
+| TypeScript / Vite / plugin React do Vite | 7.0.2 / 8.4.2 / 6.3.1 |
+| ESLint / `@eslint/js` | 10.16.0 / 10.0.1 |
+| `eslint-parser-oxc` / `eslint-plugin-react-hooks` | 0.1.1 / 7.1.1 |
+| Vitest | 5.1.2 |
+| `@types/node` / `@types/react` / `@types/react-dom` | 26.6.11 / 19.3.3 / 19.3.0 |
 
-```bash
-npm run preview
-```
+### Parser TypeScript do ESLint
 
-Os scripts acima são parte dos critérios de aceitação de P1.0 e precisam ser configurados e validados antes de serem considerados disponíveis. Não abra o `index.html` diretamente por `file://`.
+O bootstrap usa provisoriamente `eslint-parser-oxc` para analisar a sintaxe de TypeScript e TSX e permitir que o ESLint aplique suas regras e as regras de React Hooks. Na seleção das dependências, o `typescript-eslint` 8.75.0 declarava suporte a TypeScript `>=4.8.4 <6.1.0`, faixa que exclui o 7.0.2 do projeto. O lint atual funciona sem informações de tipos do compilador e, por isso, não oferece regras do `typescript-eslint` que dependem delas. O `tsc` continua responsável pela checagem estrita dos tipos. A escolha pode ser revista quando houver suporte oficial à versão adotada.
 
 ### Partidas salvas
 
@@ -129,8 +152,8 @@ A persistência via IndexedDB será implementada em P1.3. Os saves ficarão asso
 
 | Marco | Entrega planejada | Estado |
 | --- | --- | --- |
-| P1.0 | Bootstrap React + TypeScript e verificações | Próximo |
-| P1.1 | Geração procedural e testes de invariantes | Pendente |
+| P1.0 | Bootstrap React + TypeScript e verificações | Implementado |
+| P1.1 | Geração procedural e testes de invariantes | Próximo |
 | P1.2 | Mapa interativo e seleção do país | Pendente |
 | P1.3 | Relógio e persistência | Pendente |
 | P2 | Economia, população e mundo autônomo | Pendente |
@@ -153,7 +176,7 @@ Acompanhe tarefas, dependências e critérios de aceitação em [ROADMAP.md](ROA
 | [ROADMAP.md](ROADMAP.md) | Ordem de implementação e critérios de aceitação |
 | [BALANCING.md](BALANCING.md) | Fórmulas experimentais, parâmetros, referências e testes |
 | [BACKLOG.md](BACKLOG.md) | Expansões futuras e pendências de validação |
-| `AGENTS.md` (pendente) | Instruções operacionais para o Codex e outros agentes |
+| [AGENTS.md](AGENTS.md) | Instruções operacionais vigentes para o Codex e outros agentes |
 
 O README é uma porta de entrada, não uma nova especificação de regras. Em caso de divergência, consulte o documento responsável pelo assunto e resolva a inconsistência antes da implementação. O backlog não autoriza funcionalidades futuras automaticamente.
 
