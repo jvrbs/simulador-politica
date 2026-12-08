@@ -1,0 +1,334 @@
+# Roadmap de desenvolvimento — Simulador de Nações
+
+| Metadado | Valor |
+| --- | --- |
+| Versão | 0.1.0 |
+| Data | 2026-12-08 |
+| Estado | Planejamento inicial — implementação não iniciada |
+| Referências | `GDD.md` v0.1.0; `ARCHITECTURE.md` v0.1.0 |
+| Plataforma | Navegador local; React + TypeScript; single-player |
+| Marco ativo proposto | P1.0 — Bootstrap |
+
+## 1. Objetivo e regras de execução
+
+Construir incrementalmente um jogo de estratégia política no qual o jogador lidera seu partido, disputa eleições, governa ou atua na oposição e observa um mundo autônomo. O núcleo deve ser divertido antes da expansão geopolítica. Este documento organiza entregas e dependências; as regras do jogo permanecem no GDD e as responsabilidades técnicas na arquitetura. Coeficientes experimentais serão registrados em `BALANCING.md`. Itens futuros ficam no `BACKLOG.md`; regras operacionais para agentes, no `AGENTS.md`.
+
+O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das tarefas são propostas de implementação. Todas as caixas começam desmarcadas porque não houve acesso ao repositório ou execução de testes. Uma tarefa só é concluída após implementação, verificação e revisão. Não marcar como concluído apenas porque um agente gerou código.
+
+### Restrições permanentes
+
+- Uso pessoal, local, sem backend, multiplayer, deploy obrigatório, APIs externas, IA generativa ou custos operacionais obrigatórios.
+- React e componentes para interface; TypeScript independente de React para o motor. Canvas 2D para o mapa, IndexedDB para saves; Worker apenas quando uma medição justificar.
+- Mundo fictício com fronteiras fixas no MVP; províncias passivas; dois recursos físicos (alimentos e materiais); sem microgerenciamento de cidades, cidadãos ou empresas.
+- Jogador é líder permanente do partido, sem ideologia ou atributos pessoais fixos; derrota não encerra a partida.
+- Campanha do jogador congela todo o mundo; oito semanas, três ações ordinárias por semana e debates ao final das semanas 4 e 8.
+- Diplomacia avançada, alianças formais, sanções, exigências, transferências territoriais e guerras ficam fora do MVP; comércio bilateral básico permanece.
+- Sem expansão de escopo sem decisão explícita do proprietário. Não criar estruturas vazias, abstrações especulativas ou implementar marcos futuros por conveniência.
+
+## 2. Visão de entregas e dependências
+
+| Marco | Depende de | Resultado verificável | Estado inicial |
+| --- | --- | --- | --- |
+| P1.0 | Repositório disponível | Aplicação React local e verificações funcionando | Próximo |
+| P1.1 | P1.0 | Mundo procedural reproduzível e validado | Pendente |
+| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Pendente |
+| P1.3 | P1.2 | Relógio e persistência local | Pendente |
+| P2 | P1.3 | Simulação nacional autônoma por vários anos | Pendente |
+| P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Pendente |
+| M1 | P3 | Política institucional e cargos nacionais | Pendente |
+| M2 | M1 | Desenvolvimento nacional e rotas comerciais | Pendente |
+| M3 | M2 | MVP integrado e validado em partidas reais | Pendente |
+| F | MVP validado | Expansões com especificações próprias | Fora do escopo ativo |
+
+P1 é uma fundação explorável, P2 uma simulação observável e P3 o primeiro protótipo de jogo. M1–M3 acrescentam profundidade ao mesmo motor. Não confundir uma demonstração de mapa ou campanha isolada com MVP completo. É possível testar módulos isoladamente antes de integrá-los, desde que não se abandone o marco ativo.
+
+```mermaid
+flowchart LR
+    P10[Bootstrap] --> P11[Mundo] --> P12[Mapa] --> P13[Relógio e save]
+    P13 --> P2[Simulação] --> P3[Ciclo jogável]
+    P3 --> M1[Política] --> M2[Desenvolvimento] --> M3[MVP validado]
+    M3 --> F[Expansões]
+```
+
+## 3. P1.0 — Bootstrap do projeto
+
+**Objetivo:** criar a base mínima executável sem implementar regras do jogo.
+
+| ID | Tarefa | Depende de | Evidência de conclusão |
+| --- | --- | --- | --- |
+| P1.0-01 | Inspecionar repositório, documentação, Git, Node e npm; registrar versões reais | — | Documentos preservados, ferramentas compatíveis identificadas |
+| P1.0-02 | Inicializar Vite com React e TypeScript estrito sem sobrescrever arquivos existentes | 01 | App abre no navegador local; lockfile presente |
+| P1.0-03 | Configurar ESLint, Vitest, typecheck e scripts | 02 | Teste mínimo passa; scripts não dependem de serviços externos |
+| P1.0-04 | Criar estrutura mínima `src/ui` e `src/engine` com um componente inicial e teste puro | 03 | Interface renderiza; teste do engine não importa React/DOM |
+| P1.0-05 | README mínimo, `.gitignore`, comandos de execução, verificação e commit inicial | 04 | Uma pessoa consegue reproduzir a inicialização seguindo o README |
+
+### Aceitação do marco
+
+- [ ] `npm run dev` abre a aplicação localmente.
+- [ ] `npm run typecheck`, `npm run lint`, `npm run test` e `npm run build` passam (scripts a configurar no bootstrap).
+- [ ] Nenhum documento existente foi sobrescrito; dependências justificadas; lockfile versionado.
+- [ ] Não há backend, rede de jogo, banco externo nem sistema de gameplay prematuro.
+- [ ] O proprietário entende `main.tsx`, componente funcional, JSX/TSX, props, scripts npm e diferença entre desenvolvimento e build.
+
+**Aprendizado React:** componente `App`, composição de componentes e CSS Modules. Comparar componente funcional a um componente Angular, sem tentar reproduzir sua arquitetura de serviços diretamente.
+
+## 4. P1.1 — Geração procedural do mundo
+
+**Objetivo:** gerar um mundo completo no terminal, antes de desenhá-lo.
+
+| ID | Tarefa | Depende de | Evidência de conclusão |
+| --- | --- | --- | --- |
+| P1.1-01 | Definir tipos mínimos de hexágono, terreno, país, província e mundo; configuração 32×24 e 8 países | P1.0 | Tipos estritos; IDs e referências consistentes |
+| P1.1-02 | Implementar PRNG com seed e estado serializável | 01 | Mesma seed gera mesma sequência; restauração reproduz sequência restante |
+| P1.1-03 | Implementar geometria e vizinhança hexagonal axial/odd-r conforme convenção documentada | 01 | Testes de vizinhos, limites e conversões |
+| P1.1-04 | Gerar os cinco terrenos com agrupamentos e terra suficiente | 02, 03 | 768 tiles; distribuição coerente; falhas têm limite de tentativas |
+| P1.1-05 | Distribuir os oito países e suas capitais | 04 | Propriedade terrestre única e capitais em terra do próprio país |
+| P1.1-06 | Gerar províncias passivas e territórios sem província | 05 | Províncias conectadas, sem cruzar fronteiras; sobras permitidas |
+| P1.1-07 | Gerar nomes, cores e dados mínimos de identificação; calcular potencial produtivo por terreno | 05 | Identidade legível; contagens nacionais derivadas do mapa |
+| P1.1-08 | Validador de invariantes, fixtures e teste em lote de seeds | 06, 07 | Relatório de seeds e falhas reproduzíveis |
+
+Antes de 04–06, definir proporção de água, limites de província e política de regeneração em configuração. Não usar `Math.random()` ou relógio real na geração determinística. A seed informada deve ser normalizada de forma consistente; versão do gerador registrada. Falhas de geração devem ser explícitas, sem loops infinitos. O gerador não necessita de React, Canvas ou navegador.
+
+### Aceitação do marco
+
+- [ ] Gerar duas vezes a mesma seed/configuração/versão produz estado inicial idêntico.
+- [ ] Testar inicialmente pelo menos 100 seeds fixas (meta proposta); todas geram um mundo válido ou erro controlado investigável. Corrigir falhas antes de liberar ao jogador.
+- [ ] Existem exatamente oito países com território principal conectado, capital válida e pelo menos um hexágono terrestre por país; mar não tem proprietário.
+- [ ] Nenhum hexágono terrestre pertence a dois países; províncias respeitam dono, conectividade e limites definidos.
+- [ ] Campos fornecem potencial de alimentos; florestas e montanhas, de materiais. Nenhuma entidade individual simula produção.
+- [ ] Testes podem rodar sem navegador; não há economia, IA ou interface complexa nesta entrega.
+
+## 5. P1.2 — Interface e mapa interativo
+
+**Objetivo:** tornar o mundo explorável sem introduzir políticas ou economia.
+
+| ID | Tarefa | Depende de | Evidência de conclusão |
+| --- | --- | --- | --- |
+| P1.2-01 | Criar motor local mínimo, comando de seleção de país e snapshot de leitura | P1.1 | Alterações aceitas apenas por comandos validados |
+| P1.2-02 | Implementar `EnginePort`, adaptador local, `GameSession` e store externa | 01 | Uma sessão autoritativa; fila serial; snapshot consistente |
+| P1.2-03 | Criar `MainMenu`, `NewGame`, `GameShell` e `WorldScreen` | 02 | Seed informada/aleatória cria partida; voltar ao menu encerra sessão |
+| P1.2-04 | Implementar geometria de tela, renderer Canvas 2D, câmera e hit test | 01, 03 | Mapa desenhado corretamente; zoom/pan e clique testados |
+| P1.2-05 | Criar `MapCanvas`, `MapModeSelector`, `CountryPanel` e alternativa de seleção por lista | 04 | Modos político, terreno e províncias funcionam |
+| P1.2-06 | Separar inspeção visual de escolha persistente da nação do jogador | 05 | Clicar em país alheio não troca o país controlado |
+| P1.2-07 | Ajustar resize, densidade de pixels, contraste e liberação de listeners | 04–06 | Sem vazamento observado em troca de sessão; mapa legível |
+
+Não criar um componente DOM para cada hexágono. Canvas desenha o mapa; React compõe painéis e controles. A store deve manter referência estável de snapshot até publicação real. O motor não importa componentes React nem APIs do navegador.
+
+### Aceitação do marco
+
+- [ ] Gerar mundo via UI, navegar no mapa, alternar camadas e inspecionar países.
+- [ ] Escolher nação através de comando persistente; dados do painel correspondem ao estado autoritativo.
+- [ ] Clique, zoom, pan e redimensionamento preservam seleção correta; teste de hit test em diferentes escalas.
+- [ ] Encerrar e recriar uma sessão não mantém listeners antigos ou dois motores ativos.
+- [ ] Interface não modifica o estado interno do engine diretamente.
+
+**Aprendizado React:** props, callbacks, `useState`, renderização condicional, `map()` e keys; `useRef` e `useEffect` para Canvas e limpeza; `useSyncExternalStore` para estado externo. Comparar formulário em edição (estado local) com comando aceito pelo motor (estado de domínio).
+
+## 6. P1.3 — Tempo e persistência
+
+**Objetivo:** fechar a fundação técnica com calendário, controle de tempo e salvamento real.
+
+| ID | Tarefa | Depende de | Evidência de conclusão |
+| --- | --- | --- | --- |
+| P1.3-01 | Definir calendário lógico, data inicial e avanço em dias; implementar `advance-days` | P1.2 | Testes de virada de mês/ano e avanço em lote |
+| P1.3-02 | Criar relógio da aplicação, pausa, velocidades e `TimeControls` | 01 | Avanço independe de FPS; lotes limitados; sem avanço offline |
+| P1.3-03 | Implementar exportação/restauração de estado e envelope versionado | 01 | Preserva data, configuração, RNG e referências |
+| P1.3-04 | Criar repositório IndexedDB com list/get/put/delete | 03 | Transação confirmada antes de indicar save concluído |
+| P1.3-05 | Criar tela de slots, save manual, carregamento e mensagens de erro | 04, 02 | Salvar, recarregar a página e restaurar partida |
+| P1.3-06 | Testar save corrompido/incompatível, falhas de armazenamento e troca de sessão | 05 | Original preservado em falha; nenhuma simulação duplicada |
+
+A velocidade altera quantos dias são solicitados, não a magnitude das fórmulas. Fixar a origem local de desenvolvimento para que IndexedDB não pareça perder dados ao trocar porta. Sem autosave obrigatório, sincronização entre abas, backup na nuvem ou progresso offline. Exportação JSON poderá ser acrescentada posteriormente.
+
+### Aceitação P1 (fundação explorável)
+
+- [ ] Jogador gera mundo, seleciona país, avança e pausa o calendário.
+- [ ] Save real sobrevive ao fechamento/reabertura do navegador na mesma origem; estado e RNG continuam iguais.
+- [ ] Sequência após restaurar é igual à sequência de uma partida equivalente não interrompida.
+- [ ] Erros de persistência não descartam estado atual nem save anterior.
+- [ ] Build, testes, lint e typecheck passam; roteiro manual do mapa/relógio/save registrado.
+
+**Aprendizado React:** sincronização de efeitos, cleanup, carregamento assíncrono, tratamento de erros, formulários e composição de telas. Explicar por que o timer fica na aplicação e não no render.
+
+## 7. P2 — Mundo vivo
+
+**Objetivo:** simular países por meses e anos sem intervenção humana, antes de introduzir a disputa eleitoral.
+
+| ID | Tarefa | Depende de |
+| --- | --- | --- |
+| P2-01 | Definir unidades e configuração inicial de PIB, população, tesouro, tributos e recursos | P1 |
+| P2-02 | Derivar produção nacional, demanda e déficit de alimentos/materiais, sem reservas complexas | 01 |
+| P2-03 | Implementar fechamento mensal, arrecadação, gastos, saldo, tesouro e dívida básica conforme necessidade do protótipo | 01, 02 |
+| P2-04 | Implementar crescimento, inflação, desemprego e população; saúde/educação/qualidade de vida em versão mínima | 03 |
+| P2-05 | Catálogo inicial de ações econômicas e validação compartilhada de orçamento e autoridade | 03, 04 |
+| P2-06 | Criar líderes NPCs com perfis básicos e Utility AI inicial, incluindo ação de manter políticas | 05 |
+| P2-07 | Implementar logs de decisões, políticas vigentes, cooldowns e painel nacional React | 04–06 |
+| P2-08 | Testar simulação longa, parâmetros e desempenho; avaliar necessidade de Worker | 07 |
+
+Antes de implementar fórmulas, registrar parâmetros experimentais em `BALANCING.md`, com unidade, faixa válida, frequência, efeitos e teste. Separar estado persistido de indicadores derivados (PIB per capita, dívida/PIB, saldo). Fixar ordem mensal conforme arquitetura, evitando vantagens pela ordem de processamento. Mudanças automáticas valem para o ciclo seguinte salvo efeito imediato explicitamente definido. Não simular mercado global, moedas, câmbio, empresas ou indivíduos.
+
+### Aceitação P2
+
+- [ ] Todos os oito países evoluem por pelo menos dez anos sem jogador; testes adicionais de 50 e 100 anos investigam instabilidade. Não estabelecer tempo de execução sem medir.
+- [ ] Valores finitos; população e PIB positivos; indicadores limitados; tesouro/dívida e déficit registrados conforme regras; sem criação de recursos por erro.
+- [ ] Decisões inválidas são rejeitadas sem alterar estado/RNG; NPCs respeitam as mesmas regras do jogador.
+- [ ] Perfis diferentes produzem comportamentos observavelmente distintos; decisões podem ser explicadas pelo log.
+- [ ] Painel permite acompanhar evolução nacional; medir geração, custo por tick e lote de avanço antes de decidir por Worker.
+- [ ] Nenhuma crise é automaticamente impossível de recuperar por bug ou crescimento matemático descontrolado.
+
+**Aprendizado:** funções puras, testes de integração headless, estado derivado, formulários controlados e comunicação de comandos com o motor. React não calcula as regras econômicas.
+
+## 8. P3 — Primeiro ciclo político jogável
+
+**Objetivo:** disputar eleições, administrar o país ou permanecer na oposição e chegar à eleição seguinte. Este é o primeiro ponto de validação da diversão.
+
+| ID | Tarefa | Depende de |
+| --- | --- | --- |
+| P3-01 | Gerar partidos, líderes e apoio inicial; vincular jogador permanentemente ao partido | P2 |
+| P3-02 | Implementar agenda de mandato e fases World/Campaign/Debate/Result | 01 |
+| P3-03 | Criar estado eleitoral isolado com fundo, energia, preparação e três ações semanais | 02 |
+| P3-04 | Implementar discursos, estudo, arrecadação, descanso e publicidade proposta; retornos decrescentes | 03 |
+| P3-05 | Implementar debates predefinidos nas semanas 4 e 8; três rodadas iniciais e alternativa de baixa energia | 04 |
+| P3-06 | Gerar pesquisas armazenadas semanalmente; apuração normalizada e desempate determinístico | 03–05 |
+| P3-07 | Implementar ações eleitorais NPC e resolução automática de eleições estrangeiras | 04–06 |
+| P3-08 | Criar `ElectionScreen` e componentes de recursos, pesquisas, ações, debates e resultado | 03–07 |
+| P3-09 | Aplicar resultado uma única vez, autoridade básica de governo e avanço em oposição até nova eleição | 06–08 |
+| P3-10 | Persistir campanha em qualquer fase e testar ciclo completo, vitória e derrota | 09 |
+
+Usar inicialmente eleição presidencial de turno único e pluralidade conforme proposta do GDD; mandatos de referência de quatro anos, sujeito à configuração acordada. Parlamento, coalizões e regimes adicionais entram em M1. Promessas mensuráveis e penalidades entram em M1, não criar uma promessa sem mecanismo real de avaliação. No protótipo, podem existir ações de campanha sem compromissos persistentes. O histórico de governo pode iniciar com uma avaliação mínima de desempenho para a segunda eleição, sem relatório ideológico completo.
+
+### Aceitação P3
+
+- [ ] Campanha dura exatamente oito semanas; máximo de três ações ordinárias por semana, sem acumular.
+- [ ] Debates após semanas 4 e 8 não consomem a cota ordinária; dinheiro e energia nunca negativos; sempre há opção válida de resposta ou avanço.
+- [ ] Data mundial, produção, economia, rotas futuras e NPCs não participantes ficam congelados até confirmar o resultado; teste compara estado antes/depois dos passos eleitorais.
+- [ ] Pesquisas não mudam ao reabrir o painel; votos somam 100% na precisão escolhida; resultado aplicado exatamente uma vez.
+- [ ] NPCs seguem limites equivalentes; derrotas preservam liderança partidária e permitem avançar até nova disputa.
+- [ ] Campanha pode ser salva no meio de um debate e retomada sem novos sorteios ou ações duplicadas.
+- [ ] Jogador consegue vencer, governar por um mandato, observar consequências e disputar a próxima eleição; consegue também perder e continuar.
+- [ ] Fazer partidas manuais antes de iniciar M1; registrar ritmo, clareza, ações dominantes e pontos de tédio. Se o ciclo não for divertido, corrigir antes de ampliar.
+
+## 9. M1 — Profundidade política
+
+**Objetivo:** fazer o poder depender de instituições, apoio político e delegação, sem simular indivíduos desnecessários.
+
+- [ ] M1-01 — Consolidar cinco eixos ideológicos dos NPCs, competências, relações e coesão partidária conforme GDD; sem atributos fixos do jogador. Dep.: P3.
+- [ ] M1-02 — Parlamento agregado de referência com 100 cadeiras; conversão de votos em cadeiras preserva total. Dep.: 01.
+- [ ] M1-03 — Votações ordinárias e constitucionais (51 e 67 votos, parâmetros propostos), autoridade e registro de propostas. Dep.: 02.
+- [ ] M1-04 — Motor institucional compartilhado e três modelos: presidencialista, parlamentarista, poder concentrado; especificar formação/queda de governo e competição eleitoral antes de habilitar. Dep.: 03.
+- [ ] M1-05 — Coalizões e negociação de cargos/apoio; ministros de seis departamentos e permissões por cargo. Dep.: 03–04.
+- [ ] M1-06 — Delegação direta/supervisionada/autônoma; competência e influência ministerial, sem penalizar toda delegação automaticamente. Dep.: 05.
+- [ ] M1-07 — Oposição ativa, pronunciamentos, propostas legislativas e articulação; liderança formal permanente. Dep.: 03–06.
+- [ ] M1-08 — Promessas mensuráveis, responsável, prazo, avaliação ao fim de mandato e debuff apenas na próxima disputa. Definir mandatos interrompidos antes de habilitar. Dep.: P3, 04–05.
+- [ ] M1-09 — Completar indicadores e políticas nacionais previstos no GDD, incluindo dívida/juros e desenvolvimento social, quando ainda incompletos. Dep.: P2, 05.
+- [ ] M1-10 — Painéis de parlamento, gabinete, oposição e promessas; testes de autoridade, cadeiras, transições e saves. Dep.: 01–09.
+
+**Gate:** três regimes realmente alteram a experiência; nenhum cargo excede permissões; coalizões podem falhar sem corromper o estado; derrota não encerra jogo; delegação traz benefício administrativo e possíveis custos políticos; compromissos não punem candidato sem autoridade para cumpri-los nem aplicam debuff indefinidamente. Testar troca de governo e de ministro, votos rejeitados, mandato interrompido e restauração de save.
+
+## 10. M2 — Desenvolvimento nacional e comércio
+
+**Objetivo:** permitir estratégias econômicas, sociais e tecnológicas diferentes, sem construir um mercado realista.
+
+- [ ] M2-01 — Reservas nacionais agregadas e contabilidade de entradas, saídas e consumo não atendido. Dep.: M1/P2.
+- [ ] M2-02 — Índice de infraestrutura 0–100, manutenção, expansão e consumo de materiais; capacidade limitada de rotas. Dep.: 01.
+- [ ] M2-03 — Rotas temporizadas de dinheiro, alimentos ou materiais; destino, duração, retorno, benefício bilateral e renovação automática. Dep.: 01–02.
+- [ ] M2-04 — Validar capacidade de fornecimento, contrapartida econômica e entrega única; definir competição por estoques e interrupção/renovação sem saldo negativo. Dep.: 03.
+- [ ] M2-05 — Tecnologia produtiva, civil e militar com orçamento e retornos decrescentes. Dep.: 02.
+- [ ] M2-06 — Defesa abstrata e influência nacional; investimento e tecnologia, sem unidades, guerras ou ações diplomáticas formais. Dep.: 05.
+- [ ] M2-07 — NPCs escolhem rotas e investimentos com as mesmas restrições; painéis de comércio, infraestrutura e pesquisa. Dep.: 03–06.
+- [ ] M2-08 — Testar fechamento mensal, entregas concorrentes, reservas, saves no meio de uma rota e integração com aprovação/população. Dep.: 07.
+
+**Gate:** rotas não criam alimentos/materiais do nada; conclusão paga apenas uma vez; renovação é revalidada; recursos recebidos podem ser consumidos nos meses seguintes; capacidade de rota é limitada; investimento sem manutenção pode deteriorar infraestrutura; pesquisa não cresce infinitamente. Comércio gera benefícios a ambos os países, mas não exige tratados formais, sanções ou fronteiras dinâmicas. Nenhum sistema naval/logístico individual.
+
+## 11. M3 — Consolidação do MVP
+
+**Objetivo:** transformar as funcionalidades integradas em uma experiência estável e compreensível.
+
+- [ ] M3-01 — Eventos emergentes, programados e aleatórios com condições, duração e cooldown; catálogo inicial pequeno (15–20 tipos como referência, não obrigação). Dep.: M2.
+- [ ] M3-02 — Respostas a eventos reaproveitam catálogo de ações; notificações, níveis de importância e pausas críticas. Dep.: 01.
+- [ ] M3-03 — Central de notícias e histórico nacional/mundial por templates; nenhum serviço generativo. Dep.: 01.
+- [ ] M3-04 — Relatório de mandato: resultados, histórico e síntese ideológica ponderada das ações próprias efetivamente implementadas. Dep.: M1, 03.
+- [ ] M3-05 — Refinar Utility AI: objetivos estratégicos, decisões ministeriais, eleições e comércio; logs e prevenção de estratégias absurdas. Dep.: M1–M2.
+- [ ] M3-06 — Revisar UX, mensagens de erro, acessibilidade mínima, clareza de indicadores e navegação; remover telas/controles sem função. Dep.: 02–05.
+- [ ] M3-07 — Rodar regressão em múltiplas seeds por 10/50/100 anos; avaliar desempenho real, tamanho de save, migrações compatíveis e recuperação após falhas. Dep.: 01–06.
+- [ ] M3-08 — Jogar partidas manuais completas, documentar problemas, refinar coeficientes e congelar versão de regras para a primeira release local. Dep.: 07.
+
+**Gate final:** cumprir os critérios do GDD §16, não apenas contar funcionalidades. Campanha, mandato, oposição, ministérios, comércio e eventos devem se integrar sem bloquear partida. Relatório não classifica ideologia pessoal do usuário nem toma ausência de ação como neutralidade; atos ministeriais autônomos não são automaticamente atribuídos ao jogador. Testes de longa duração não substituem partidas manuais. Nenhum recurso futuro é obrigatório para declarar o MVP.
+
+## 12. Critérios transversais de qualidade
+
+### Verificações a cada tarefa
+
+1. Conferir documentos e marco ativo; listar dependências e dúvidas de regra antes de editar.
+2. Implementar a menor mudança testável, incluindo casos de falha pertinentes.
+3. Rodar testes do módulo e, antes de concluir a tarefa, typecheck, lint, suíte de testes e build; scripts serão configurados em P1.0.
+4. Exercitar no navegador as mudanças visuais ou de persistência; registrar procedimento e resultado, sem apresentar mock como teste real.
+5. Revisar diff, atualizar documentação se necessário e registrar limitações. Commit pequeno após revisão humana.
+
+### Invariantes que não podem regredir
+
+| Invariante | A partir de |
+| --- | --- |
+| Seed/configuração/versão determinam geração | P1.1 |
+| Motor não importa React, DOM, Canvas, IndexedDB ou timers | P1.0 |
+| Uma sessão, um estado autoritativo, comandos validados | P1.2 |
+| Pausa e saves não repetem ticks nem avançam RNG | P1.3 |
+| Indicadores válidos e contabilidade sem valores inválidos | P2 |
+| Campanha congela mundo; apuração e efeitos aplicados uma vez | P3 |
+| Liderança permanente e autoridade por cargo | P3/M1 |
+| Cadeiras e recursos preservados conforme regras | M1/M2 |
+| Fronteiras fixas; sem guerra ou diplomacia avançada | Todos |
+
+Antes do bootstrap, verificar versões realmente instaladas. Após instalação e criação do lockfile, priorizar reprodução via `npm ci`; atualizar dependências deliberadamente. Não exigir internet para jogar ou testar após instalação. Nenhuma medição de desempenho é declarada neste roadmap.
+
+## 13. Fluxo de trabalho com Codex e aprendizado
+
+O Codex será um implementador colaborativo, não o responsável por alterar o design. Para cada tarefa, fornecer o ID e pedir leitura de `GDD.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `BALANCING.md` quando relevante e `AGENTS.md` quando criado. Evitar prompts como “implemente o jogo inteiro”. Não delegar a aprovação do próprio trabalho ao agente.
+
+Modelo de pedido:
+
+```text
+Execute somente a tarefa P1.0-01 do ROADMAP.md.
+Leia os documentos do projeto e inspecione o repositório antes de alterar arquivos.
+Não sobrescreva documentação, não implemente funcionalidades de outros marcos.
+Informe o que verificou, problemas encontrados e próximos passos estritamente ligados à tarefa.
+Se houver alterações, mostre arquivos modificados, verificações realizadas e resultados reais.
+Explique os conceitos de React/TypeScript relevantes para alguém familiarizado com Angular e Java.
+Não marque a tarefa concluída se algum critério de aceitação estiver pendente.
+```
+
+A cada mudança de UI, o proprietário deve ser capaz de explicar o componente, suas props, seu estado local e o caminho de um comando até o motor. A cada mudança de simulação, deve conseguir descrever as entradas, efeitos e testes. Não é necessário dominar React antes de começar. Aprender os conceitos quando forem utilizados:
+
+| Marco | Conceitos de React e desenvolvimento |
+| --- | --- |
+| P1.0 | TSX, componentes funcionais, imports, Vite, CSS Modules |
+| P1.2 | Props, callbacks, estado local, listas/keys, condicionais, refs e efeitos, store externa |
+| P1.3 | Ciclo de vida, cleanup, operações assíncronas e erros |
+| P2 | Formulários controlados, dados derivados, separação UI/motor |
+| P3 | Composição de telas, máquina de estados e componentes de campanha |
+| M1–M3 | Custom hooks quando houver repetição real; testes de integração e otimização orientada por medição |
+
+## 14. Backlog e decisões ainda abertas
+
+A lista completa será detalhada no `BACKLOG.md`. Nenhum item abaixo deve ser iniciado enquanto o núcleo não for validado: diplomacia formal, alianças econômicas/científicas/militares, sanções e exigências; transferência de territórios, guerras, unidades e ocupação; mapas adicionais; regimes extras; simulação regional; moedas/câmbio; memória e evolução ideológica detalhada; espionagem, corrupção e revoluções. A estrutura pode preservar IDs e contratos extensíveis, mas não implementar funcionalidades latentes.
+
+| Decisão aberta | Resolver antes de |
+| --- | --- |
+| Versões Node/dependências e scripts reais | P1.0 |
+| Convenção geométrica, PRNG, proporção de água e limites de províncias | P1.1 |
+| Calendário, escala de tempo e comportamento de aba oculta | P1.3 |
+| Unidades, parâmetros, limites de dívida e fórmulas econômicas | P2 |
+| Custos e pesos eleitorais, regras de apuração e empate | P3 |
+| Configuração de regimes, coalizões, delegação e promessas | M1 |
+| Duração de rotas, compensações e consumo de reservas | M2 |
+| Critérios do relatório ideológico, frequência e gravidade de eventos | M3 |
+| Worker | Depois de medir desempenho; não obrigatório no bootstrap |
+
+As metas de 100 seeds, etapas finas, gates, sequência de aprendizado e sugestão de commit/revisão são decisões propostas neste documento. Valores de jogo continuam experimentais. Se GDD e arquitetura divergirem, não escolher uma regra silenciosamente: registrar conflito e resolvê-lo antes da tarefa afetada.
+
+## 15. Próxima ação
+
+- [ ] Confirmar que `GDD.md`, `ARCHITECTURE.md` e este `ROADMAP.md` estão na raiz do repositório.
+- [ ] Preparar `AGENTS.md` com regras de execução e revisão; iniciar `BALANCING.md` e `BACKLOG.md` como referências enxutas antes de suas respectivas tarefas.
+- [ ] Começar por **P1.0-01**, inspecionando o ambiente e repositório. Não inicializar Vite por cima de arquivos existentes sem revisar o diretório.
+
+Atualizar este documento conforme cada entrega for verificada. O marco ativo deve representar o trabalho real, e não uma estimativa automática de progresso.
