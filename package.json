@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b",
+    "typecheck:engine": "tsc -p tsconfig.engine.json",
     "test": "vitest run",
     "test:watch": "vitest watch",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"

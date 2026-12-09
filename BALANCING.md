@@ -98,6 +98,91 @@ População em milhões: `P = min(L * U[0.35,0.75], F * productivity * 10 / (10 
 
 PIB per capita inicial em UM = `5000 + 250*D + U[-1500,1500]`. PIB anual B = `P * PIBpc / 1000`. Inflação 3..7%, desemprego 5..12%, dívida = PIB × U[.20,.65], tesouro = PIB × U[.03,.06]. Carga tributária .25, juros de política 5%, orçamento recorrente total .24 do PIB anual, parcelas abaixo. Crescimento anual inicial 2%, taxa demográfica .7%; aprovação 45..65, estabilidade 55..80; histórico de governo ausente para novos candidatos. Calcular qualidade de vida e produção a partir do estado, não sortear separadamente. Usar `U[a,b]` inclusivo para inteiros e contínuo semiaberto para floats conforme PRNG documentado.
 
+### 4.2 Parâmetros efetivos e ensaio de terrenos em P1.1-04
+
+O perfil inicial usa 32 × 24, oito países futuros, pelo menos 18 células de terra e dois campos por país na contagem agregada. A água tem alvo de 45% e faixa de 35–55%. Na terra, as metas são campo 45%, floresta 25%, montanha 20% e deserto 10%, com desvio admissível de até 10 pontos percentuais por bioma. O arredondamento respeita as cotas inteiras e aproxima as metas, de modo que as proporções globais são iguais nas seeds de uma mesma configuração. O limite de geração é de 32 tentativas. A faixa de 5–15 hexágonos por província está registrada como configuração futura.
+
+Os parâmetros técnicos da versão 1 são 12 passagens de suavização da elevação, sete da umidade e redução costeira máxima de 0,075, aplicada como peso da distância à quarta potência. Os critérios abaixo são obrigatórios, além das cotas. Os valores foram escolhidos como critérios experimentais desta etapa.
+
+| Critério | Limite e finalidade |
+| --- | --- |
+| Capacidade territorial estimada | Pelo menos oito no perfil inicial, para rejeitar mapas cuja fragmentação inviabiliza a capacidade mínima. |
+| Maior componente terrestre | Pelo menos 50% da terra para haver uma massa principal, permitindo outras massas. |
+| Ilhas de até quatro células | No máximo 5% da área terrestre, para limitar a fragmentação em ilhotas. |
+| Maior componente de mar | Pelo menos 65% das células de mar, para ter um corpo de água dominante. |
+| Agrupamento de biomas | Pelo menos 65% das arestas entre duas células terrestres unem o mesmo terreno. A métrica conta cada par uma vez e dá uma medida global de continuidade. |
+
+No ensaio headless, o gerador real v1 produziu três lotes de 100 mapas com seeds textuais de `"0"` a `"99"`, alterando apenas o alvo de água. Foram medidos os mapas aceitos e as tentativas anteriores. Os intervalos abaixo mostram **mínimo / média / máximo**. Nas proporções com valor único, os três coincidem. Água usa o mapa inteiro como denominador e os biomas usam só terra.
+
+| Medida | Alvo 35% | Alvo 45% | Alvo 55% |
+| --- | ---: | ---: | ---: |
+| Válidos / falhas | 100 / 0 | 100 / 0 | 100 / 0 |
+| Tentativas | 1 / 2,60 / 12 | 1 / 1,56 / 5 | 1 / 1,21 / 3 |
+| Água | 35,03% | 45,05% | 54,95% |
+| Campo | 44,89% | 45,02% | 45,09% |
+| Floresta | 25,05% | 25,12% | 24,86% |
+| Montanha | 20,04% | 19,91% | 19,94% |
+| Deserto | 10,02% | 9,95% | 10,12% |
+| Componentes terrestres | 1 / 1,56 / 5 | 1 / 1,79 / 4 | 1 / 2,22 / 5 |
+| Maior componente terrestre, em células | 290 / 487,36 / 499 | 235 / 395,99 / 422 | 179 / 304,13 / 346 |
+| Maior componente de mar, em % da água | 65,06 / 78,14 / 99,26 | 65,61 / 84,82 / 100 | 65,64 / 91,67 / 100 |
+| Terra em ilhas de até quatro células, em % | 0 / 0,08 / 1,00 | 0 / 0,09 / 0,95 | 0 / 0,14 / 1,16 |
+| Arestas terrestres do mesmo bioma, em % | 73,34 / 77,84 / 82,07 | 72,34 / 77,20 / 83,30 | 69,97 / 76,69 / 83,81 |
+| Capacidade territorial estimada | 26 / 26,93 / 27 | 21 / 22,72 / 23 | 16 / 18,30 / 19 |
+
+Nenhuma seed esgotou o limite nesses lotes. As maiores contagens de tentativas ocorreram nas seeds `66` a 35%, `64` e `70` a 45%, e `6`, `15`, `37` e `57` a 55%. No alvo padrão, 39 seeds repetiram a geração e houve 56 rejeições por fragmentação do mar. A 35%, houve 160 rejeições pelo mesmo critério. A 55%, foram 20 por fragmentação do mar e uma por tamanho da massa terrestre principal. Os números de componentes, áreas e taxas também servem como diagnósticos. A capacidade territorial medida continua sendo uma estimativa agregada, sem validar fronteiras, capitais ou disponibilidade de campo em cada futuro país.
+
+### 4.3 Parâmetros efetivos e ensaio territorial em P1.1-05
+
+O mínimo aplicado ao território principal de cada país é de 18 terras e dois campos no perfil padrão. A posição dos campos e os mínimos de conectividade foram verificados novamente após a divisão. Dois campos são uma hipótese de viabilidade inicial para P2. A avaliação de suficiência alimentar depende da população e das regras de produção. O motor usa até 32 tentativas territoriais sobre cada terreno. A integração usa até três lotes, com o limite anterior de 32 tentativas de terreno por lote.
+
+O ensaio headless usou 100 seeds textuais de `"0"` a `"99"` para cada alvo de água de 35%, 45% e 55%. Um verificador independente, baseado na paridade offset, recontou componentes e conferiu referências, propriedade, mínimos e capitais. As médias de tentativas incluem todos os lotes consumidos pela seed, inclusive os rejeitados. As estatísticas de área, campos, componentes e capital usam os 800 países aceitos em cada perfil.
+
+| Medida | Alvo 35% | Alvo 45% | Alvo 55% |
+| --- | ---: | ---: | ---: |
+| Primeiro lote de terreno aceito | 100 | 100 | 100 |
+| Divisões bem-sucedidas sobre o primeiro terreno | 100 | 99 | 100 |
+| Mundos válidos ao final / falhas definitivas | 100 / 0 | 100 / 0 | 100 / 0 |
+| Tentativas de terreno por seed, média / máximo | 2,60 / 12 | 1,59 / 5 | 1,21 / 3 |
+| Tentativas territoriais por seed, média / máximo | 1,38 / 6 | 2,19 / 36 | 2,58 / 22 |
+| Área por país, mínimo / média / máximo | 18 / 62,38 / 162 | 18 / 52,75 / 145 | 18 / 43,25 / 102 |
+| Campos por país, mínimo / média / máximo | 2 / 28,00 / 83 | 2 / 23,75 / 86 | 2 / 19,50 / 64 |
+| Razão maior/menor área por mapa, mínimo / média / máximo | 1,98 / 4,07 / 7,35 | 1,58 / 3,83 / 7,67 | 1,63 / 3,34 / 5,61 |
+| Compactação do principal, mínimo / média / máximo | 0,226 / 0,459 / 0,638 | 0,227 / 0,463 / 0,653 | 0,223 / 0,471 / 0,655 |
+| Países com secundários / máximo de componentes por país | 45 / 4 | 54 / 3 | 80 / 3 |
+| Capital em campo / floresta / montanha / deserto | 592 / 208 / 0 / 0 | 576 / 224 / 0 / 0 | 596 / 204 / 0 / 0 |
+| Costeiros / sem litoral | 786 / 14 | 798 / 2 | 796 / 4 |
+| Enclaves diagnósticos / violações finais | 0 / 0 | 0 / 0 | 0 / 0 |
+
+A única regeneração foi a seed `33` no alvo de 45%. O primeiro terreno passou na primeira tentativa. As 32 divisões desse terreno tiveram área principal insuficiente como primeiro motivo de rejeição. O segundo lote aceitou o terreno na terceira tentativa e a divisão na quarta, com quatro tentativas de terreno e 36 territoriais acumuladas. Os mapas das seeds `0`, `32` e `64` mantiveram o primeiro terreno aceito.
+
+Os diagnósticos de área, razão, compactação, litoral e enclave não impõem cotas de aceitação. A compactação mede `4π × área geométrica / perímetro²` no componente principal, com arestas hexagonais unitárias e perímetro em lados expostos. Um país costeiro toca mar em pelo menos um hexágono de qualquer componente. O diagnóstico de enclave marca uma região principal sem contato com mar ou borda e com fronteira inteiramente com um único país. O resultado observado de zero enclaves vale para estes lotes. As fixtures também mostram que um corredor pode ter área e campos agregados suficientes e ainda ser indivisível sob os mínimos.
+
+### 4.4 Ensaio provincial em P1.1-06
+
+O gerador provincial v1 usa a faixa inicial de 5 a 15 hexágonos. O ensaio headless executou as seeds textuais `0`–`99` com alvos de água de 35%, 45% e 55%. Um verificador independente em offset conferiu propriedade, referências, tamanhos e conectividade. A suíte também comparou cada saída com a geração territorial anterior, removendo apenas as novas associações provinciais, e conferiu os terrenos e lotes da integração.
+
+As medidas com três valores mostram **mínimo / média / máximo**. O denominador da cobertura total é a terra. Na cobertura elegível, excluem-se os componentes nacionais com menos de cinco células. As médias de cobertura dão o mesmo peso a cada mundo. Os resultados são observações, sem meta rígida de cobertura.
+
+| Medida | Água 35% | Água 45% | Água 55% |
+| --- | ---: | ---: | ---: |
+| Mundos válidos / falhas | 100 / 0 | 100 / 0 | 100 / 0 |
+| Províncias por mundo | 36 / 37,20 / 39 | 30 / 32,17 / 34 | 24 / 26,96 / 30 |
+| Províncias por país | 2 / 4,65 / 11 | 2 / 4,02 / 10 | 2 / 3,37 / 8 |
+| Área por província | 5 / 13,37 / 15 | 5 / 13,07 / 15 | 5 / 12,79 / 15 |
+| Cobertura total, em % | 98,00 / 99,68 / 100 | 97,87 / 99,67 / 100 | 97,69 / 99,68 / 100 |
+| Cobertura elegível, em % | 98,59 / 99,75 / 100 | 97,87 / 99,75 / 100 | 98,27 / 99,82 / 100 |
+| Hexágonos sem província por mundo | 0 / 1,62 / 10 | 0 / 1,40 / 9 | 0 / 1,11 / 8 |
+| Hexágonos sem província no lote | 162 | 140 | 111 |
+| Países sem província | 0 | 0 | 0 |
+| Componentes abaixo do mínimo / células | 22 / 39 | 23 / 35 | 25 / 48 |
+| Componentes elegíveis com sobras / células | 77 / 123 | 55 / 105 | 36 / 63 |
+| Violações de invariantes | 0 | 0 | 0 |
+
+As menores coberturas totais ocorreram na seed `27` a 35% (três células em componentes pequenos e sete de sobra), na `90` a 45% (nove de sobra) e na `98` a 55% (quatro em componente pequeno e quatro de sobra). A menor cobertura elegível a 55% ocorreu na seed `93`, com seis células de sobra. Nessas quatro inspeções, os fragmentos residuais tinham de uma a quatro células e as províncias nacionais adjacentes já tinham 15. O algoritmo preservou essas regiões como terra nacional.
+
+A seed `33` no alvo de 45% manteve os dois lotes territoriais anteriores, com 1/32 e 3/4 tentativas de terreno/território. O gerador provincial conservou o segundo terreno aceito e suas capitais. As seeds `0`, `32` e `64` do perfil padrão tiveram 32 províncias cada e cobertura total de 100%, 99,76% e 99,29%.
+
 ## 5. Relógio e ordem de execução
 
 Em conformidade com ARCHITECTURE §7, um avanço mundial é por dia; velocidade (1×/2×/5×/10×) muda frequência de comandos, não magnitudes. Uma sugestão de UX é 1× = 1 dia por segundo, ajustar por partidas manuais. Fechamento no último dia de cada mês após vencimentos diários. A campanha não altera relógio mundial; nenhum tick, consumo, juros, produção, progresso de rota ou evento mundial em Campaign/Debate/Result. NPCs participantes só alteram estado de campanha. Eleição estrangeira processada em contexto isolado em lote, com aplicação única, sem congelamento global.
@@ -132,6 +217,67 @@ Campo 10, floresta 8, montanha 12 são unidades por tile/mês antes da produtivi
 M2: `available = reserveOpening + production` após entregas diárias já incorporadas à abertura. `reserveClosing = available - served - waste`, `waste=max(0, available-served-cap)`. Limites: 3 meses da demanda alimentar atual e `max(3*matNeed, 2*matMade, 1)` para materiais. Estoques iniciais: 1 mês de demanda alimentar e 1 mês de demanda material no cenário inicial M2; lançar como saldo inicial, não a cada load ou atualização. Na migração de partida P2, começar com zero ou procedimento de migração explícito (preferência zero). Armazenar descartes; não eliminar estoque por `clamp` invisível. Exportação já debitada antes do snapshot não é debitada novamente. Cada transferência conserva quantidade física, cada produção/consumo/descarte entra uma única vez no ledger.
 
 Exemplo: 20 campos, 10 florestas, 5 montanhas, população 20 milhões, infra/techProd 50 → prod=1,20; alimentos 240, demanda 200, excedente 40; materiais 168. Uma seca de 40% reduz alimento para 144, cobertura 72% sem reservas. Com 50 em estoque, atende 194/200 = 97% e falta 6. Recursos negativos são erro, déficit é uma métrica legítima.
+
+### 6.1 Ensaio geográfico em P1.1-07
+
+Os seletores aplicam os coeficientes experimentais de §6 diretamente ao terreno. O potencial natural mensal de alimentos é `10 × campos`. O de materiais é `8 × florestas + 12 × montanhas`. Mar e deserto contribuem com zero. A produção efetiva dependerá dos sistemas econômicos posteriores. O ensaio usou as seeds textuais `0`–`99` em cada alvo de água. As somas nacionais de terreno e potencial coincidiram com uma contagem independente dos hexágonos em todos os 300 mundos. A seed `33` a 45% preservou os dois lotes anteriores, com tentativas de terreno/território `1/32` e `3/4`.
+
+As medidas com três números mostram **mínimo / média / máximo**. Os potenciais usam unidades naturais por mês. A distância RGB é euclidiana entre os canais de 0 a 255 e conta cada par de países vizinhos uma vez por mundo.
+
+| Medida | Água 35% | Água 45% | Água 55% |
+| --- | ---: | ---: | ---: |
+| Mundos válidos / falhas / violações | 100 / 0 / 0 | 100 / 0 / 0 | 100 / 0 / 0 |
+| Países / províncias identificados | 800 / 3.720 | 800 / 3.217 | 800 / 2.696 |
+| Colisões nacionais / provinciais resolvidas | 1 / 16 | 1 / 9 | 1 / 6 |
+| Nomes de reserva / cores de extensão | 0 / 0 | 0 / 0 | 0 / 0 |
+| Comprimento nacional em caracteres | 7 / 8,03 / 9 | 7 / 8,03 / 9 | 7 / 8,03 / 9 |
+| Comprimento provincial em caracteres | 7 / 8,03 / 9 | 7 / 8,04 / 9 | 7 / 8,04 / 9 |
+| Nomes nacionais / provinciais distintos entre mundos | 696 / 2.083 | 696 / 1.937 | 696 / 1.751 |
+| Mundos com cores nacionais únicas | 100 | 100 | 100 |
+| Pares de países vizinhos | 1.208 | 1.107 | 1.044 |
+| Distância RGB entre vizinhos | 105,04 / 166,01 / 223,77 | 105,04 / 166,90 / 223,77 | 112,03 / 167,69 / 223,77 |
+| Distância RGB ao azul de referência do mar | 116,31 / 181,54 / 243,17 | 116,31 / 183,13 / 243,17 | 97,91 / 184,65 / 243,17 |
+| Área por país | 18 / 62,38 / 162 | 18 / 52,75 / 145 | 18 / 43,25 / 102 |
+| Campos por país | 2 / 28,00 / 83 | 2 / 23,75 / 86 | 2 / 19,50 / 64 |
+| Florestas por país | 0 / 15,63 / 73 | 0 / 13,25 / 62 | 0 / 10,75 / 54 |
+| Montanhas por país | 0 / 12,50 / 86 | 0 / 10,50 / 62 | 0 / 8,63 / 58 |
+| Desertos por país | 0 / 6,25 / 46 | 0 / 5,25 / 38 | 0 / 4,38 / 30 |
+| Potencial de alimentos por país | 20 / 280,00 / 830 | 20 / 237,50 / 860 | 20 / 195,00 / 640 |
+| Potencial de materiais por país | 0 / 275,00 / 1.272 | 0 / 232,00 / 920 | 0 / 189,50 / 720 |
+| Países sem potencial de materiais | 18 | 34 | 43 |
+
+As colisões contam candidatos sorteados e rejeitados. Todos foram resolvidos com novos sorteios dentro do limite. Nos 300 mundos houve 696 nomes nacionais e 2.083 provinciais distintos ao consolidar os três perfis. As mesmas seeds são reaproveitadas entre perfis e o nome inicial de cada identidade deriva da seed e do ID. O nome não é um identificador entre mundos. A reserva de nomes e a extensão de cores foram exercitadas por testes dedicados. As distâncias de cores medidas não representam validação de acessibilidade.
+
+### 6.2 Validação final da geografia em P1.1-08
+
+O ensaio `node tests/engine/benchmarkWorld.ts` gerou 100 mundos por perfil e incluiu 100 seeds novas no perfil padrão. O validador integrado e a referência independente aceitaram todos os 400 mundos. A segunda geração de cada mundo foi idêntica à primeira. O verificador em offset confirmou os componentes nacionais e provinciais e as contagens diretas confirmaram a conservação de terras, biomas e potenciais. A seed `33` a 45% foi a única a usar outro lote, com as mesmas tentativas de terreno/território `1/32` e `3/4`. O primeiro terreno passou na geração de terreno, mas esgotou as divisões por área principal insuficiente. Nenhuma seed foi rejeitada definitivamente.
+
+| Medida | 35% · 0–99 | 45% · 0–99 | 55% · 0–99 | 45% · 100–199 |
+| --- | ---: | ---: | ---: | ---: |
+| Válidos / falhas / violações / replay idêntico | 100 / 0 / 0 / 100 | 100 / 0 / 0 / 100 | 100 / 0 / 0 / 100 | 100 / 0 / 0 / 100 |
+| Tentativas de terreno, média / máximo | 2,60 / 12 | 1,59 / 5 | 1,21 / 3 | 1,50 / 4 |
+| Tentativas territoriais, média / máximo | 1,38 / 6 | 2,19 / 36 | 2,58 / 22 | 1,84 / 16 |
+| Países / províncias | 800 / 3.720 | 800 / 3.217 | 800 / 2.696 | 800 / 3.217 |
+| Área nacional, mín. / média / máx. | 18 / 62,38 / 162 | 18 / 52,75 / 145 | 18 / 43,25 / 102 | 18 / 52,75 / 161 |
+| Províncias por mundo, mín. / média / máx. | 36 / 37,20 / 39 | 30 / 32,17 / 34 | 24 / 26,96 / 30 | 30 / 32,17 / 34 |
+| Área provincial, mín. / média / máx. | 5 / 13,37 / 15 | 5 / 13,07 / 15 | 5 / 12,79 / 15 | 5 / 13,08 / 15 |
+| Cobertura provincial média | 99,68% | 99,67% | 99,68% | 99,71% |
+| Potencial alimentar, mín. / média / máx. | 20 / 280 / 830 | 20 / 237,50 / 860 | 20 / 195 / 640 | 20 / 237,50 / 800 |
+| Potencial de materiais, mín. / média / máx. | 0 / 275 / 1.272 | 0 / 232 / 920 | 0 / 189,50 / 720 | 0 / 232 / 1.144 |
+| Nomes nacionais / provinciais distintos | 696 / 2.083 | 696 / 1.937 | 696 / 1.751 | 694 / 1.928 |
+| Conjuntos de cores distintos entre mundos | 56 | 61 | 59 | 48 |
+| Colisões de nomes / reservas usadas | 17 / 0 | 10 / 0 | 7 / 0 | 15 / 0 |
+
+**Desempenho.** Node.js v26.14.0, Linux x64, Intel Core i5-7200U @ 2,50 GHz, processo sequencial com 20 seeds de aquecimento. A geração cronometrada vai até o fim das identidades. A validação é cronometrada separadamente com `performance.now()` no runner. A soma das duas fases não inclui o verificador, a serialização nem o replay, que entram no tempo de parede. O P95 usa a posição `ceil(0,95 × n)` na amostra ordenada. O tamanho é do `WorldState` em JSON UTF-8, com os caracteres Unicode contabilizados em bytes. Tempos em milissegundos, sem limiares de aprovação por velocidade.
+
+| Lote | Geração média / mediana / P95 / máx. / soma | Validação média / mediana / P95 / máx. / soma | Lote completo (s) | JSON mín. / média / máx. (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| 35% · 0–99 | 10,66 / 9,91 / 19,41 / 27,09 / 1.065,56 | 4,37 / 4,39 / 6,77 / 9,70 / 436,78 | 3,89 | 75.134 / 75.301 / 75.403 |
+| 45% · 0–99 | 6,52 / 6,21 / 10,38 / 15,69 / 652,13 | 3,25 / 2,86 / 4,72 / 5,99 / 324,66 | 2,55 | 73.259 / 73.456 / 73.626 |
+| 55% · 0–99 | 5,81 / 5,36 / 8,31 / 17,94 / 580,69 | 3,15 / 2,89 / 4,63 / 6,02 / 314,78 | 2,37 | 71.380 / 71.618 / 71.857 |
+| 45% · 100–199 | 6,23 / 5,89 / 9,06 / 15,63 / 623,43 | 3,41 / 3,14 / 5,06 / 6,05 / 341,49 | 2,48 | 73.283 / 73.457 / 73.623 |
+
+Observações para etapas futuras. Houve 14, 2, 4 e 12 países sem litoral entre 800 por lote. Os territórios principais de 10, 13, 10 e 14 países tinham exatamente dois campos. Houve 18, 34, 43 e 27 países sem potencial de materiais. Em cada perfil, as cotas mantiveram praticamente fixas as proporções globais de terreno. A água efetiva foi 35,03%, 45,05%, 54,95% e 45,05%. Essas observações descrevem a diversidade dos lotes. O equilíbrio econômico e a qualidade da interface ficam para os marcos responsáveis.
 
 ## 7. Economia e finanças públicas (P2)
 

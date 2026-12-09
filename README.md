@@ -3,7 +3,7 @@
 **Um sandbox de estratégia política e simulação nacional, em um mundo fictício que evolui independentemente do jogador.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. O bootstrap P1.0 está implementado e abre uma tela inicial. O próximo marco é P1.1, geração procedural do mundo.
+> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0 e P1.1 foram concluídos e aprovados. O motor gera e valida mundos geográficos em execução headless, com terrenos, países, capitais, províncias, identidades e potencial natural por terreno. O navegador exibe a tela inicial do bootstrap. P1.2 é o próximo marco.
 
 ## Sobre o jogo
 
@@ -23,7 +23,7 @@ A proposta é priorizar decisões interessantes e consequências emergentes, sem
 - **Mundo autônomo:** NPCs com ideologias e prioridades próprias, controlados por algoritmos de decisão, sem IA generativa.
 - **Eventos e legado:** crises, oportunidades, notícias, histórico da partida e avaliação das decisões governamentais. O jogador não escolhe uma ideologia nem atributos pessoais fixos; seu perfil de governo é derivado de suas ações.
 
-Essas funcionalidades descrevem a visão do protótipo e do MVP, não recursos disponíveis atualmente. Consulte o [roadmap](ROADMAP.md) para saber em qual etapa cada mecânica será introduzida.
+Essa é a visão do protótipo e do MVP. A geração geográfica já está disponível pelo motor em execução headless. Consulte o [roadmap](ROADMAP.md) para acompanhar as demais entregas.
 
 ## Escopo
 
@@ -71,10 +71,15 @@ A execução inicial será local na thread principal. Um adaptador com Web Worke
 ├── package.json e package-lock.json
 ├── .nvmrc e .gitignore
 ├── eslint.config.js, vite.config.ts e vitest.config.ts
-├── tsconfig.json, tsconfig.app.json e tsconfig.node.json
+├── tsconfig.json, tsconfig.app.json, tsconfig.engine.json e tsconfig.node.json
 ├── src/
 │   ├── main.tsx
 │   ├── engine/
+│   │   ├── config/               # perfis e coeficientes
+│   │   ├── model/                # estado serializável
+│   │   ├── random/               # PRNG
+│   │   ├── selectors/            # indicadores derivados
+│   │   ├── world/                # geometria, geração e validação
 │   │   └── version.ts
 │   └── ui/
 │       ├── App.tsx
@@ -84,12 +89,19 @@ A execução inicial será local na thread principal. Um adaptador com Web Worke
 │       └── styles/
 │           └── global.css
 └── tests/
-    ├── engine/
-    │   └── version.test.ts
+    ├── engine/                   # fixtures, regressões e benchmark headless
     └── infrastructure.test.ts
 ```
 
 A lógica de negócio não deve ser implementada dentro de componentes React. O motor deve permitir testes e simulações headless, com aleatoriedade controlada pela seed e pelo estado do gerador. Veja [ARCHITECTURE.md](ARCHITECTURE.md) para os detalhes.
+
+### Proteções do motor
+
+O `tsconfig.engine.json` verifica `src/engine` em modo estrito, com a biblioteca ES2023 e sem carregar automaticamente tipos do navegador ou do Node.js. O `rootDir` rejeita fontes TypeScript externas ao motor. O projeto da aplicação exclui o motor da sua lista inicial de arquivos. Se a aplicação ou os testes importarem código do motor, o TypeScript também poderá analisá-lo no contexto desses projetos. A verificação independente continua sendo executada por `npm run typecheck`, `npm run check` e `npm run build`.
+
+O ESLint permite somente importações e reexportações estáticas por caminhos relativos dentro de `src/engine`, incluindo importações de tipos por `import type`. Isso veda React, React DOM, módulos Node.js e acesso direto a UI, aplicação e infraestrutura. O lint sinaliza globals indefinidos, como `fetch` e `setTimeout`, e restringe acessos a `globalThis`, `Date`, `Temporal`, `Intl` e `Math.random`. Entre os arquivos atuais da aplicação, somente `src/main.tsx` declara `document` como global do ESLint. A configuração TypeScript da interface ainda disponibiliza os tipos do DOM.
+
+As proteções são estáticas. A regra de imports inspeciona o caminho escrito e normalizado, sem resolver links simbólicos. O lint trabalha sem informações de tipos e não rastreia aliases de valores nem propriedades calculadas em runtime. Declarações explícitas podem introduzir nomes ambientes no TypeScript. A revisão de código ainda é necessária para preservar o isolamento.
 
 ## Executar localmente
 
@@ -121,12 +133,20 @@ Abra o endereço local informado pelo Vite no terminal. Para conferir a build, e
 | --- | --- |
 | `npm run dev` | Servidor de desenvolvimento local com atualização ao editar arquivos. |
 | `npm run lint` | ESLint, com falha também em caso de avisos. |
-| `npm run typecheck` | Verificação de tipos com TypeScript estrito. |
+| `npm run typecheck` | Verificação estrita do motor, da interface, da configuração de ferramentas e dos testes. |
+| `npm run typecheck:engine` | Verificação independente de `src/engine` com ES2023. |
 | `npm run test` | Testes em Node.js em uma única execução. |
 | `npm run test:watch` | Testes em modo de observação. |
 | `npm run build` | Verificação de tipos e geração da versão de produção em `dist/`. |
 | `npm run preview` | Servidor local para inspecionar a build já gerada. |
 | `npm run check` | Lint, typecheck, testes e build em sequência, com interrupção na primeira falha. |
+| `node tests/engine/benchmarkWorld.ts` | Ensaio headless de 400 mundos com verificação independente e tempos por lote. |
+
+Para gerar e inspecionar uma seed do perfil padrão diretamente no terminal, na raiz do projeto:
+
+```bash
+node --input-type=module -e 'import { generateGeographicWorld } from "./src/engine/world/generateGeographicWorld.ts"; const result = generateGeographicWorld("0"); console.dir(result.ok ? result.world.countries : result, {depth: null});'
+```
 
 ### Versões do bootstrap
 
@@ -152,9 +172,9 @@ A persistência via IndexedDB será implementada em P1.3. Os saves ficarão asso
 
 | Marco | Entrega planejada | Estado |
 | --- | --- | --- |
-| P1.0 | Bootstrap React + TypeScript e verificações | Implementado |
-| P1.1 | Geração procedural e testes de invariantes | Próximo |
-| P1.2 | Mapa interativo e seleção do país | Pendente |
+| P1.0 | Bootstrap React + TypeScript e verificações | Concluído |
+| P1.1 | Geração procedural e testes de invariantes | Concluído |
+| P1.2 | Mapa interativo e seleção do país | Próximo · ainda não iniciado |
 | P1.3 | Relógio e persistência | Pendente |
 | P2 | Economia, população e mundo autônomo | Pendente |
 | P3 | Primeiro ciclo eleitoral e governamental jogável | Pendente |

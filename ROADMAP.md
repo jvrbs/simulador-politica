@@ -4,16 +4,16 @@
 | --- | --- |
 | Versão | 0.1.0 |
 | Data | 2026-12-08 |
-| Estado | Planejamento inicial — implementação não iniciada |
+| Estado | Em implementação |
 | Referências | `GDD.md` v0.1.0; `ARCHITECTURE.md` v0.1.0 |
 | Plataforma | Navegador local; React + TypeScript; single-player |
-| Marco ativo proposto | P1.0 — Bootstrap |
+| Próximo marco | P1.2 — Interface e mapa interativo (ainda não iniciado) |
 
 ## 1. Objetivo e regras de execução
 
 Construir incrementalmente um jogo de estratégia política no qual o jogador lidera seu partido, disputa eleições, governa ou atua na oposição e observa um mundo autônomo. O núcleo deve ser divertido antes da expansão geopolítica. Este documento organiza entregas e dependências; as regras do jogo permanecem no GDD e as responsabilidades técnicas na arquitetura. Coeficientes experimentais serão registrados em `BALANCING.md`. Itens futuros ficam no `BACKLOG.md`; regras operacionais para agentes, no `AGENTS.md`.
 
-O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das tarefas são propostas de implementação. Todas as caixas começam desmarcadas porque não houve acesso ao repositório ou execução de testes. Uma tarefa só é concluída após implementação, verificação e revisão. Não marcar como concluído apenas porque um agente gerou código.
+O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das tarefas são propostas de implementação. Uma tarefa só é concluída após implementação, verificação e revisão. Não marcar como concluído apenas porque um agente gerou código.
 
 ### Restrições permanentes
 
@@ -27,11 +27,11 @@ O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das
 
 ## 2. Visão de entregas e dependências
 
-| Marco | Depende de | Resultado verificável | Estado inicial |
+| Marco | Depende de | Resultado verificável | Estado |
 | --- | --- | --- | --- |
-| P1.0 | Repositório disponível | Aplicação React local e verificações funcionando | Próximo |
-| P1.1 | P1.0 | Mundo procedural reproduzível e validado | Pendente |
-| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Pendente |
+| P1.0 | Repositório disponível | Aplicação React local e verificações funcionando | Concluído |
+| P1.1 | P1.0 | Mundo procedural reproduzível e validado | Concluído |
+| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Próximo · ainda não iniciado |
 | P1.3 | P1.2 | Relógio e persistência local | Pendente |
 | P2 | P1.3 | Simulação nacional autônoma por vários anos | Pendente |
 | P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Pendente |
@@ -64,11 +64,11 @@ flowchart LR
 
 ### Aceitação do marco
 
-- [ ] `npm run dev` abre a aplicação localmente.
-- [ ] `npm run typecheck`, `npm run lint`, `npm run test` e `npm run build` passam (scripts a configurar no bootstrap).
-- [ ] Nenhum documento existente foi sobrescrito; dependências justificadas; lockfile versionado.
-- [ ] Não há backend, rede de jogo, banco externo nem sistema de gameplay prematuro.
-- [ ] O proprietário entende `main.tsx`, componente funcional, JSX/TSX, props, scripts npm e diferença entre desenvolvimento e build.
+- [x] `npm run dev` abre a aplicação localmente.
+- [x] `npm run typecheck`, `npm run lint`, `npm run test` e `npm run build` passam (scripts a configurar no bootstrap).
+- [x] Nenhum documento existente foi sobrescrito; dependências justificadas; lockfile versionado.
+- [x] Não há backend, rede de jogo, banco externo nem sistema de gameplay prematuro.
+- [x] O proprietário entende `main.tsx`, componente funcional, JSX/TSX, props, scripts npm e diferença entre desenvolvimento e build.
 
 **Aprendizado React:** componente `App`, composição de componentes e CSS Modules. Comparar componente funcional a um componente Angular, sem tentar reproduzir sua arquitetura de serviços diretamente.
 
@@ -78,25 +78,27 @@ flowchart LR
 
 | ID | Tarefa | Depende de | Evidência de conclusão |
 | --- | --- | --- | --- |
-| P1.1-01 | Definir tipos mínimos de hexágono, terreno, país, província e mundo; configuração 32×24 e 8 países | P1.0 | Tipos estritos; IDs e referências consistentes |
-| P1.1-02 | Implementar PRNG com seed e estado serializável | 01 | Mesma seed gera mesma sequência; restauração reproduz sequência restante |
-| P1.1-03 | Implementar geometria e vizinhança hexagonal axial/odd-r conforme convenção documentada | 01 | Testes de vizinhos, limites e conversões |
-| P1.1-04 | Gerar os cinco terrenos com agrupamentos e terra suficiente | 02, 03 | 768 tiles; distribuição coerente; falhas têm limite de tentativas |
-| P1.1-05 | Distribuir os oito países e suas capitais | 04 | Propriedade terrestre única e capitais em terra do próprio país |
-| P1.1-06 | Gerar províncias passivas e territórios sem província | 05 | Províncias conectadas, sem cruzar fronteiras; sobras permitidas |
-| P1.1-07 | Gerar nomes, cores e dados mínimos de identificação; calcular potencial produtivo por terreno | 05 | Identidade legível; contagens nacionais derivadas do mapa |
-| P1.1-08 | Validador de invariantes, fixtures e teste em lote de seeds | 06, 07 | Relatório de seeds e falhas reproduzíveis |
+| P1.1-01 · **Concluída tecnicamente** | Definir tipos mínimos de hexágono, terreno, país, província e mundo; configuração 32×24 e 8 países | P1.0 | Tipos estritos; IDs e referências consistentes |
+| P1.1-02 · **Concluída tecnicamente** | Implementar PRNG com seed e estado serializável | 01 | Mesma seed gera mesma sequência; restauração reproduz sequência restante |
+| P1.1-03 · **Concluída tecnicamente** | Implementar geometria e vizinhança hexagonal axial/odd-r conforme convenção documentada | 01 | Testes de vizinhos, limites e conversões |
+| P1.1-04 · **Concluída tecnicamente** | Gerar os cinco terrenos com agrupamentos e terra suficiente | 02, 03 | 768 tiles; distribuição coerente; falhas têm limite de tentativas |
+| P1.1-05 · **Concluída tecnicamente** | Distribuir os oito países e suas capitais | 04 | Propriedade terrestre única e capitais em terra do próprio país |
+| P1.1-06 · **Concluída tecnicamente** | Gerar províncias passivas e territórios sem província | 05 | Províncias conectadas, sem cruzar fronteiras; sobras permitidas |
+| P1.1-07 · **Concluída tecnicamente** | Gerar nomes, cores e dados mínimos de identificação; calcular potencial produtivo por terreno | 05 | Identidade legível; contagens nacionais derivadas do mapa |
+| P1.1-08 · **Concluída tecnicamente** | Validador de invariantes, fixtures e teste em lote de seeds | 06, 07 | Relatório de seeds e falhas reproduzíveis |
 
 Antes de 04–06, definir proporção de água, limites de província e política de regeneração em configuração. Não usar `Math.random()` ou relógio real na geração determinística. A seed informada deve ser normalizada de forma consistente; versão do gerador registrada. Falhas de geração devem ser explícitas, sem loops infinitos. O gerador não necessita de React, Canvas ou navegador.
 
 ### Aceitação do marco
 
-- [ ] Gerar duas vezes a mesma seed/configuração/versão produz estado inicial idêntico.
-- [ ] Testar inicialmente pelo menos 100 seeds fixas (meta proposta); todas geram um mundo válido ou erro controlado investigável. Corrigir falhas antes de liberar ao jogador.
-- [ ] Existem exatamente oito países com território principal conectado, capital válida e pelo menos um hexágono terrestre por país; mar não tem proprietário.
-- [ ] Nenhum hexágono terrestre pertence a dois países; províncias respeitam dono, conectividade e limites definidos.
-- [ ] Campos fornecem potencial de alimentos; florestas e montanhas, de materiais. Nenhuma entidade individual simula produção.
-- [ ] Testes podem rodar sem navegador; não há economia, IA ou interface complexa nesta entrega.
+- [x] Gerar duas vezes a mesma seed/configuração/versão produz estado inicial idêntico.
+- [x] Testar inicialmente pelo menos 100 seeds fixas (meta proposta); todas geram um mundo válido ou erro controlado investigável. Corrigir falhas antes de liberar ao jogador.
+- [x] Existem exatamente oito países com território principal conectado, capital válida e pelo menos um hexágono terrestre por país; mar não tem proprietário.
+- [x] Nenhum hexágono terrestre pertence a dois países; províncias respeitam dono, conectividade e limites definidos.
+- [x] Campos fornecem potencial de alimentos; florestas e montanhas, de materiais. Nenhuma entidade individual simula produção.
+- [x] Testes podem rodar sem navegador; não há economia, IA ou interface complexa nesta entrega.
+
+Os quatro lotes totalizaram 400 mundos válidos e reproduzíveis. Os tempos e resultados estão em `BALANCING.md` §6.2. O proprietário aprovou a conclusão do marco.
 
 ## 5. P1.2 — Interface e mapa interativo
 
@@ -327,8 +329,8 @@ As metas de 100 seeds, etapas finas, gates, sequência de aprendizado e sugestã
 
 ## 15. Próxima ação
 
-- [ ] Confirmar que `GDD.md`, `ARCHITECTURE.md` e este `ROADMAP.md` estão na raiz do repositório.
-- [ ] Preparar `AGENTS.md` com regras de execução e revisão; iniciar `BALANCING.md` e `BACKLOG.md` como referências enxutas antes de suas respectivas tarefas.
-- [ ] Começar por **P1.0-01**, inspecionando o ambiente e repositório. Não inicializar Vite por cima de arquivos existentes sem revisar o diretório.
+- [x] Confirmar que `GDD.md`, `ARCHITECTURE.md` e este `ROADMAP.md` estão na raiz do repositório.
+- [x] Preparar `AGENTS.md` com regras de execução e revisão; iniciar `BALANCING.md` e `BACKLOG.md` como referências enxutas antes de suas respectivas tarefas.
+- [x] Começar por **P1.0-01**, inspecionando o ambiente e repositório. Não inicializar Vite por cima de arquivos existentes sem revisar o diretório.
 
 Atualizar este documento conforme cada entrega for verificada. O marco ativo deve representar o trabalho real, e não uma estimativa automática de progresso.
