@@ -2,7 +2,7 @@
 
 > Versão: 0.1.0 · 08/12/2026  
 > Referência de design: `GDD.md` v0.1.0, especialmente §§ 2, 8, 12, 14–18.  
-> Status: bootstrap P1.0 e geração geográfica P1.1 concluídos e aprovados. A geração foi validada em ambiente headless.
+> Status: bootstrap P1.0 e geração geográfica P1.1 concluídos e aprovados. P1.2 é o marco ativo. O navegador permite criar partidas e navegar pelo mapa político do mundo gerado.
 >
 > Decisão do proprietário: React, interface dividida em componentes e motor TypeScript sem API de rede.
 
@@ -148,7 +148,7 @@ Dados serializáveis, sem métodos de classe no estado salvo, referências circu
 
 | Entidade | Dados autoritativos mínimos | Marco |
 | --- | --- | --- |
-| GameState | schema do estado, tick/dia, seed, RNG, mundo, fase e jogador | P1 |
+| GameState | versão do schema, seed, configuração efetiva, RNG, revisão, mundo e país escolhido | P1.2 |
 | WorldMap/HexTile | dimensões, q/r, tipo, countryId, provinceId | P1 |
 | Country | id, nome, cor, capital; depois população, economia e instituições | P1+ |
 | Province | id, nome, countryId; associação derivada dos tiles | P1 |
@@ -165,56 +165,28 @@ Dados serializáveis, sem métodos de classe no estado salvo, referências circu
 
 O ocupante de um cargo é uma referência a um ator, não um segundo objeto de personagem. O líder do partido do jogador nunca é substituído. Cadeiras pertencem aos partidos, e apoio legislativo é calculado conforme a proposta. Não criar parlamentares individuais. PIB per capita, extensão territorial, contagem de terreno, disponibilidade de ações e qualidade de vida derivada são seletores, não cópias editáveis. A associação territorial canônica está no hexágono; listas de tiles por país/província podem ser índices reconstruídos após geração/carregamento. Nenhuma simulação econômica atualiza tiles individualmente.
 
-### 5.2 Esqueleto ilustrativo de P1
+### 5.2 Estado inicial implementado em P1.2-01
+
+O contrato em `src/engine/model/game.ts` reutiliza `WorldState` de `model/world.ts` e `RandomState` de `random/random.ts`.
 
 ```ts
-export type Terrain = 'field' | 'forest' | 'desert' | 'sea' | 'mountain';
-export type CountryId = string;
-export type ProvinceId = string;
-export type HexId = string;
-
-export interface HexTile {
-  id: HexId;
-  q: number;
-  r: number;
-  terrain: Terrain;
-  countryId: CountryId | null;
-  provinceId: ProvinceId | null;
+interface GameConfig {
+  terrain: TerrainConfig
+  provinceSize: ProvinceSize
 }
 
-export interface Province {
-  id: ProvinceId;
-  name: string;
-  countryId: CountryId;
-}
-
-export interface Country {
-  id: CountryId;
-  name: string;
-  color: string;
-  capitalHexId: HexId;
-}
-
-export interface WorldState {
-  width: number;
-  height: number;
-  tiles: HexTile[];
-  countries: Record<CountryId, Country>;
-  provinces: Record<ProvinceId, Province>;
-}
-
-export interface GameStateP1 {
-  schemaVersion: number;
-  seed: string;
-  rngState: number; // depende do algoritmo escolhido
-  day: number; // dias inteiros desde a origem do calendário
-  revision: number;
-  selectedPlayerCountryId: CountryId | null;
-  world: WorldState;
+interface GameState {
+  schemaVersion: 1
+  seed: string
+  config: GameConfig
+  rngState: RandomState
+  revision: number
+  selectedPlayerCountryId: CountryId | null
+  world: WorldState
 }
 ```
 
-Exemplo para orientar implementação, não contrato definitivo já existente. P1 pode ter apenas seleção de nação, sem jogador político simulado; seleção para inspeção na UI é separada da escolha persistente de nação. P3 evolui o estado para incluir jogador e fase eleitoral. Não adicionar campos futuros nulos em massa. A versão do gerador, motor e regras será registrada no envelope de save.
+A partida começa na revisão `0` com `selectedPlayerCountryId: null`. A seed é a original, inclusive quando o gerador usa outro lote de terreno. `config` registra as dimensões, os parâmetros de terreno e os limites provinciais efetivamente usados, a partir dos metadados próprios da geração bem-sucedida. Os padrões de mundo, terreno e províncias são congelados em runtime, incluindo `water` e `landTargets`. O estado do PRNG mantém os campos `algorithm`, `version` e `state` existentes. Calendário e jogador político serão acrescentados nos respectivos marcos.
 
 ### 5.3 Unidades e precisão
 
@@ -224,30 +196,52 @@ Definir convenções antes de P2: dinheiro em uma unidade monetária comum e esc
 
 O motor encapsula uma única instância de estado. A interface e a IA não recebem uma referência mutável ao estado. Toda alteração passa por comandos validados ou por transições internas de tick. Preferir funções de regra pequenas, com entradas explícitas, e aplicar mudanças em sequência sob controle do orquestrador. É aceitável mutar o estado privado durante uma transição validada, mas não publicar referências internas nem deixar alterações parciais após falha.
 
-### 6.1 Contrato de referência
+### 6.1 Contrato do motor local em P1.2-01
+
+`src/engine/core/game.ts` expõe uma fábrica e um motor síncronos. Cada chamada bem-sucedida cria uma closure com estado próprio. As três operações públicas acessam esse estado por meio da closure.
 
 ```ts
-// Exemplo incremental; tipos de economia/eleição entram nos respectivos marcos.
-type GameCommand =
-  | { type: 'choose-country'; countryId: CountryId }
-  | { type: 'advance-days'; days: number };
+type GameCommand = { readonly type: 'choose-country'; readonly countryId: CountryId }
+type GameCreationResult =
+  | { readonly ok: true; readonly engine: GameEngine }
+  | Extract<GeographicWorldResult, { ok: false }>
 
 type CommandResult =
-  | { ok: true; revision: number; events: readonly GameEvent[] }
-  | { ok: false; code: string; message: string; revision: number };
+  | { readonly ok: true; readonly revision: number; readonly events: readonly [] }
+  | { readonly ok: false; readonly code: CommandErrorCode; readonly message: string; readonly revision: number }
 
+// Forma pública de GameEngine, inferida a partir da implementação.
 interface GameEngine {
-  dispatch(command: GameCommand): CommandResult;
-  getSnapshot(): GameSnapshot;
-  exportState(): GameState;
+  dispatch(command: unknown): CommandResult
+  getSnapshot(): GameSnapshot
+  exportState(): GameState
 }
+
+// `config` é opcional. Cada opção omitida usa o padrão da sua etapa.
+declare function createGame(seed: string, config?: Partial<GameConfig>): GameCreationResult
 ```
 
-`GameEvent`, `GameSnapshot` e `GameState` são tipos a definir de acordo com o marco. Em P1 `GameState` corresponde à estrutura P1. Inicializar por `createGame(seed, config)` e restaurar por `restoreGame(validatedState, rules)`. Ambos retornam uma instância do motor. `getSnapshot` e `exportState` produzem cópias/projeções que não permitem mutar o motor. A revisão aumenta após uma transição bem-sucedida; uma rejeição não muda estado ou RNG. `advance-days` pode avançar menos dias que o pedido ao atingir uma barreira de modo/pausa obrigatória; retornar a quantidade efetiva via resultado do comando ou metadados do evento.
+**Inicialização.** `createGame` usa `generateGeographicWorld`, que inclui a validação final do mundo. Falhas esperadas retornam o próprio resultado do gerador, com `ok: false`, `stage` e `failure`. As etapas são `territorial`, `provincial`, `identities` e `validation`. Seus detalhes preservam os lotes, as causas ou os erros de validação disponíveis. A instância só é publicada depois de concluir a geração, a derivação dos indicadores e a montagem do estado e do snapshot. Exceções inesperadas propagam ao chamador.
 
-No P2+, comandos como `change-tax-rate`, `set-budget` e `enact-policy` registram intenção, e não um novo valor arbitrário do indicador. No P3/M1, `campaign-action`, `advance-campaign-week`, `debate-response`, `propose-law`, `appoint-minister` e outros entram à medida que suas regras existem. Não misturar `advance-days` e `advance-campaign-week`.
+**PRNG.** A expressão `createRandom(JSON.stringify(['simulation', 1, seed])).getState()` inicializa o estado da futura simulação sem avançá-lo. A tupla separa o domínio da simulação, a versão dessa derivação e a seed literal, inclusive quando ela contém delimitadores. A derivação mantém a possibilidade de colisões do hash de 32 bits do PRNG. A geração geográfica continua usando suas próprias sequências.
 
-### 6.2 Catálogo de ações
+**Comando.** `GameCommand` descreve o payload que o chamador constrói. `dispatch` recebe `unknown` para validar o valor recebido em runtime. O comando deve ser um objeto com propriedades próprias de dados para `type` e `countryId`. A forma do ID segue o modelo geográfico, com prefixo `country:` e sufixo não vazio. Uma consulta ao dicionário confirma que o país existe. A escolha de uma nação é definitiva para a partida. A inspeção visual de outros países pertence à interface.
+
+| Código de rejeição | Condição |
+| --- | --- |
+| `invalid-command` | Estrutura inválida, tipo não textual ou ausência do campo próprio de dados `countryId` em `choose-country`. |
+| `unknown-command` | Tipo textual diferente de `choose-country`. |
+| `invalid-country-id` | Identificador presente com formato inválido. |
+| `country-not-found` | Identificador bem formado sem país correspondente. |
+| `country-already-chosen` | Uma nação já foi escolhida, seja ela o destino do comando ou outro país existente. |
+
+**Atomicidade e revisão.** Após validar todo o comando, o motor prepara o novo estado e seu snapshot e troca o par em uma única atribuição síncrona. Uma escolha aceita incrementa a revisão uma vez. `events` é uma tupla vazia nesta entrega. Toda rejeição retorna código, mensagem e revisão atual, preservando o estado, o PRNG e a identidade do snapshot. Leituras, exportações e a própria escolha dispensam sorteios.
+
+**Snapshots e exportação.** `GameSnapshot` expõe seed, revisão, país escolhido, `world` e `countryTerritorialStats`, com tipagem de leitura em todos os níveis. A geografia de propriedade do motor e os indicadores agregados calculados pelo seletor existente são congelados em profundidade uma vez ao criar a partida. O estado e os snapshots compartilham a geografia congelada. Uma escolha aceita publica um novo snapshot congelado que reaproveita a geografia e os indicadores. Snapshots anteriores continuam legíveis com suas revisões originais. `getSnapshot()` retorna a mesma referência até a próxima publicação. `exportState()` copia os campos autoritativos, inclusive configurações, PRNG, hexágonos, países e províncias. A cópia é serializável em JSON e pode ser alterada independentemente da partida. Indicadores derivados estão disponíveis apenas na projeção de leitura.
+
+**Limites atuais.** A geração síncrona fica sujeita ao orçamento de tentativas do gerador geográfico. A exportação percorre o mundo para criar a cópia. A aplicação e as telas usam os contratos da §10. Calendário, restauração e armazenamento local entram em P1.3.
+
+### 6.2 Catálogo de ações planejado
 
 Para ações de negócio (distintas do controle técnico do relógio), adotar definições com ID estável, alvo permitido, payload tipado, custo, requisitos, efeitos, cooldown e metadados para IA/relatório quando relevantes. A interface pode consultar disponibilidade e motivo de bloqueio, mas a validação final é sempre do motor. O ator do jogador é derivado da sessão/estado e não escolhido arbitrariamente no payload enviado pela UI. NPCs recebem contexto interno autorizado, usando os mesmos handlers.
 
@@ -393,7 +387,7 @@ As cores nacionais vêm de uma paleta curada de 24 cores. A vizinhança entre pa
 
 Os sorteios usam sub-seeds em tuplas JSON. Nomes usam `['identity', versão, 'country' ou 'province', seed, id]` e cores usam `['identity', versão, 'colors', seed]`. Cada entidade e a paleta têm sua própria sequência. Colisões entre nomes ainda são resolvidas pela ordem do conjunto compartilhado, mas os sorteios de terreno, território e províncias permanecem isolados. `generateGeographicWorld(seed, terrainConfig?, provinceSize?)` chama a geração provincial existente e aplica as identidades ao resultado. O terreno, lotes de regeneração, hexágonos e capitais são preservados.
 
-`getAllCountryTerritorialStats(world)` é um seletor puro. Inicializa um resumo por país e percorre os hexágonos uma vez, incluindo ilhas e excluindo o mar. O resumo contém área, contagem por terreno, províncias distintas, terra sem província e potencial natural mensal. `getCountryTerritorialStats(world, countryId)` usa a mesma derivação e devolve `null` para ID bem formado e ausente. Entradas e referências inválidas para a contagem lançam `TypeError`. Os resumos são calculados sob demanda e retornados como dados separados. Os hexágonos continuam fonte da propriedade e da composição territorial, enquanto os dicionários guardam as entidades. Alimentos potenciais são `10 × campos` e materiais potenciais são `8 × florestas + 12 × montanhas`, em unidades por mês, antes da simulação de produção.
+`getAllCountryTerritorialStats(world)` é um seletor puro. Inicializa um resumo por país e percorre os hexágonos uma vez, incluindo ilhas e excluindo o mar. O resumo contém área, contagem por terreno, províncias distintas, terra sem província e potencial natural mensal. `getCountryTerritorialStats(world, countryId)` usa a mesma derivação e devolve `null` para ID bem formado e ausente. Entradas e referências inválidas para a contagem lançam `TypeError`. O motor calcula os indicadores para o snapshot na inicialização e reutiliza o dicionário congelado nas consultas e revisões. Os hexágonos continuam fonte da propriedade e da composição territorial, enquanto os dicionários guardam as entidades. Alimentos potenciais são `10 × campos` e materiais potenciais são `8 × florestas + 12 × montanhas`, em unidades por mês, antes da simulação de produção.
 
 ### 8.7 Validação do mundo geográfico em P1.1-08
 
@@ -430,23 +424,45 @@ Eventos são fatos estruturados, não textos como fonte de verdade: `id`, `type`
 
 ## 10. Aplicação e estado React
 
-### 10.1 Sessão, porta e store
+### 10.1 Sessão, porta e store implementadas em P1.2-02
 
-A `GameSession` é o ponto de entrada das operações de uma partida. Mantém o adaptador de execução, fila serial, relógio, store de leitura e controle do salvamento. Apenas uma sessão ativa por aba. Comandos da UI, ticks, exportação e restauração passam por uma fila para não intercalar transições indevidamente. Erros de validação são apresentados ao usuário; erros inesperados pausam a sessão e preservam o último save confirmado. Ao sair, cancelar timer, remover listeners e liberar adaptador/Worker. Nenhum componente React cria seu próprio motor.
+A `GameSession` é o ponto de entrada das operações de uma partida. A sessão possui a porta de execução, a fila serial e a store de leitura. Relógio e coordenação de saves entram em P1.3. O controlador da interface mantém uma sessão ativa por aba.
 
 ```ts
-// Contrato conceitual de aplicação; adaptadores implementam o mesmo formato.
 interface EnginePort {
-  dispatch(command: GameCommand): Promise<CommandResult>;
-  getSnapshot(): Promise<GameSnapshot>;
-  exportState(): Promise<GameState>;
-  dispose(): void;
+  dispatch(command: GameCommand): Promise<CommandResult>
+  getSnapshot(): Promise<GameSnapshot>
+  exportState(): Promise<GameState>
+  dispose(): void
 }
+
+// Forma pública de GameSession, inferida a partir da implementação.
+interface GameSession {
+  dispatch(command: GameCommand): Promise<CommandResult>
+  getSnapshot(): SessionSnapshot
+  subscribe(listener: () => void): () => void
+  exportState(): Promise<GameState>
+  dispose(): void
+}
+
+declare function createGameSession(port: EnginePort): Promise<GameSession>
 ```
 
-O adaptador local chama o motor síncrono e resolve a Promise; a aplicação usa uma interface assíncrona desde o início para permitir Worker depois. Após comando aceito, obtém e publica snapshot consistente. Na fila, nenhuma outra operação modifica o motor entre a ação e a leitura correspondente. A troca de adaptador não altera as regras. Não implementar protocolo de mensagens antes de precisar dele.
+**Porta e adaptador.** `EnginePort` pertence a `src/application/ports/` e reutiliza os tipos do motor. Seu contrato exige snapshots protegidos em runtime. Em `src/infrastructure/engine/`, `createLocalEngine(seed, config?)` cria uma única instância síncrona e devolve `{ ok: true, port }` ou o resultado de falha original de `createGame`, com etapa e diagnósticos. Os métodos `async` do adaptador chamam o motor diretamente e mantêm seus resultados. A execução local acontece na thread do chamador. O descarte é idempotente e remove a referência ao motor. Operações posteriores rejeitam com `engine-disposed`.
 
-A store da aplicação mantém a última projeção imutável do jogo, estado de carregamento/erro e controle de sessão. Pode ser implementada com `subscribe`, `getSnapshot` e um hook que usa `useSyncExternalStore` (API React para estado externo). O snapshot da store conserva a mesma referência até uma publicação real; gerar um objeto novo a cada leitura pode provocar renderizações repetidas. Começar com um único snapshot pequeno; otimizar seletores/assinaturas apenas se necessário. Mapas e listas estáticas podem ser compartilhados por referência somente se forem imutáveis e não expuserem memória privada mutável do motor. A UI recebe dados de leitura, nunca faz `setCountry` ou altera o tesouro diretamente.
+**Composição e inicialização.** O chamador cria o adaptador e entrega a porta com exclusividade a `createGameSession(port)`. A aplicação depende do contrato e dos tipos de domínio. A infraestrutura implementa o contrato e chama o motor. A sessão só fica disponível quando a primeira leitura termina. Se essa leitura falhar, a fábrica descarta a porta e rejeita com `session-failed` e a causa original.
+
+**Fila e revisão.** Comandos e exportações entram numa fila por ordem de chegada. Um comando aceito ocupa a fila até a leitura, a verificação de que a revisão avançou exatamente uma vez e a publicação do snapshot correspondente. Um comando rejeitado deve devolver a revisão corrente e resolve com seu código e mensagem do motor. A rejeição esperada preserva a referência da store. A exportação aguarda sua vez, confere a revisão publicada e devolve a cópia do adaptador sem notificar observadores.
+
+**Store externa.** `getSnapshot` e `subscribe` são síncronos e usados por `useSyncExternalStore`. `SessionSnapshot` é um invólucro congelado com `status` e `game`. A store compartilha por referência o snapshot protegido do motor e só muda a própria referência em uma publicação. Cada inscrição recebe uma notificação após a atualização. A função de cancelamento é idempotente. Inscrições removidas durante a notificação são puladas e novas inscrições entram na próxima publicação. Exceções de observadores são registradas no console local e a notificação continua. A escrita da store fica na sessão.
+
+| Status | Significado |
+| --- | --- |
+| `ready` | `game` é o último snapshot confirmado e a sessão aceita operações. |
+| `failed` | `game` guarda o último snapshot confirmado para consulta e pode estar defasado em relação ao motor. `message` descreve a indisponibilidade. |
+| `disposed` | `game` é `null`. A sessão libera o snapshot e encerra as inscrições. |
+
+**Falhas e descarte.** Uma exceção inesperada ou divergência de revisão fecha a fila, rejeita as operações com `session-failed` e publica `failed` com o último snapshot confirmado. O descarte publica `disposed` uma vez. Operações enfileiradas e a operação em andamento têm suas Promises públicas rejeitadas com `session-disposed`, mesmo se ainda aguardarem o adaptador. Uma operação já iniciada pode terminar internamente e seu resultado tardio é ignorado. Depois da notificação final, a sessão remove os observadores. A porta é descartada uma única vez, no primeiro encerramento por falha ou descarte explícito. A revisão do motor pertence a `game`. A projeção da aplicação pode mudar apenas pelo status de controle.
 
 ### 10.2 O que fica em cada lugar
 
@@ -459,28 +475,25 @@ A store da aplicação mantém a última projeção imutável do jogo, estado de
 
 Escolher uma nação para jogar é comando persistente; clicar em um país para inspecioná-lo é estado visual. O mesmo vale para um orçamento em edição (formulário) versus orçamento aprovado (motor). Não persistir automaticamente toda a interface junto com a partida. Preferências visuais podem ganhar armazenamento próprio se houver necessidade.
 
-### 10.3 Componentes iniciais
+### 10.3 Telas iniciais implementadas em P1.2-03
 
 ```text
 App
-├── MainMenu / NewGame / LoadGame
+├── MainMenu
+├── NewGame
 └── GameShell
-    ├── WorldScreen
-    │   ├── TopBar
-    │   │   ├── GameDate
-    │   │   └── TimeControls
-    │   ├── MapCanvas
-    │   ├── MapModeSelector
-    │   └── CountryPanel
-    └── ElectionScreen [P3; substitui WorldScreen durante campanha]
-        ├── CampaignHeader
-        ├── CampaignResources
-        ├── PollPanel
-        ├── CampaignActions / DebatePanel
-        └── ElectionResult
+    └── WorldScreen
 ```
 
-`GameShell` escolhe a tela com base na fase publicada pelo motor. React Router não é necessário para começar: não há páginas públicas ou navegação dependente de URL. Em P2 adicionar indicadores econômicos e sociais; em M1, parlamento e gabinete; em M2, comércio e desenvolvimento; em M3, notícias e relatório. Não criar todos os menus vazios em P1.
+`App` renderiza uma tela por vez usando a união `Screen`, com estados de menu, configuração e partida ativa. A configuração distingue formulário disponível, inicialização e falha. A navegação é local ao React e os eventos são passados por props. Na troca de tela, o foco vai para o título principal para orientar a leitura e a navegação por teclado.
+
+`NewGame` controla o modo da seed e o texto digitado via `useState`. Uma seed manual vazia é rejeitada pelo formulário. Qualquer texto não vazio é entregue literalmente ao motor, inclusive espaços, caixa e acentos. No modo aleatório, o controlador usa `crypto.getRandomValues` para criar 16 dígitos hexadecimais apenas ao submeter. O formulário lê as dimensões, a contagem de hexágonos, os países e o alvo de água da configuração existente.
+
+**Ciclo de vida.** `App` cria o controlador `gameFlow` em um efeito e guarda a instância em `useRef`. O efeito só instala o controlador. A submissão faz a composição `createLocalEngine(seed)` → `createGameSession(port)` e publica a partida após a primeira leitura. O controlador bloqueia submissões concorrentes e o retorno ao menu enquanto aguarda a inicialização. A geração do mundo é síncrona na thread principal. Em StrictMode, o ciclo inicial extra de setup e cleanup ocorre antes de uma submissão, quando ainda não há sessão. Retornar ao menu encerra a sessão ativa. Desmontar o `App` encerra o controlador e libera a sessão ativa ou descarta a sessão que vier a concluir depois.
+
+**Leitura e falhas.** `GameShell` usa `useGameSessionSnapshot(session)`, que passa `subscribe` e `getSnapshot` diretamente a `useSyncExternalStore`. O React cuida da desinscrição na desmontagem. `WorldScreen` recebe apenas o snapshot, deriva dele as contagens territoriais, passa a geografia ao mapa e indica o estado da escolha da nação. O formulário preserva a seed e o diagnóstico da falha de geração para permitir uma nova tentativa. Em uma falha da sessão, `GameShell` identifica os dados como o último snapshot confirmado e oferece o retorno ao menu.
+
+**Direção visual provisória.** Os tokens em `src/ui/styles/global.css` definem tema escuro azulado, destaque dourado, tipografia de sistema e o azul de referência do oceano `#245577`. Os CSS Modules definem as telas, com painéis que se empilham em janelas estreitas. O globo abstrato do menu é uma ilustração local em SVG.
 
 ### 10.4 Guia React para quem vem de Angular
 
@@ -517,11 +530,29 @@ O pai decide qual país está selecionado e passa o callback. A regra de gerar p
 
 ## 11. Canvas e interação do mapa
 
-Renderizar 768 hexágonos iniciais em um único Canvas, com CSS dimensionando o elemento e buffer ajustado a `devicePixelRatio`. Coordenadas de mundo são independentes de pixels; `hexLayout` converte axial para centro no mundo e inversamente (cube rounding para escolher hexágono). Transformação de câmera aplica deslocamento e zoom; hit test inverte essa transformação e consulta o tile pelo índice axial. Testar centro, bordas, zoom e redimensionamento. A convenção de fronteira compartilhada evita desenhar linhas internas nacionais como fronteiras internacionais.
+P1.2-04 implementa um único Canvas 2D para o modo político. `MapCanvas` recebe por props a geografia imutável de `WorldScreen` e os rótulos dos terrenos. Os módulos ficam em `src/ui/features/map/`.
 
-Separar geometria (`hexLayout.ts`), interação (`camera.ts`), desenho (`renderer.ts`) e componente `MapCanvas.tsx`. O motor fornece terreno, proprietário e capital, sem coordenadas de tela. A UI define a cor por modo político/terreno/província e destaca seleção. O componente recebe `world`, `selectedCountryId`, `mode`, `onSelectCountry` etc. por props. Preferir desenho por invalidação: redesenhar ao carregar mundo, mudar modo/câmera/seleção ou redimensionar. Agrupar eventos rápidos de ponteiro em `requestAnimationFrame`. Não criar componente React/elemento DOM por hexágono, nem redesenhar o mapa inteiro a cada tick econômico se nenhum dado visual mudou. Sem animações complexas, sprites, WebGL ou OffscreenCanvas no início.
+### 11.1 Geometria e hit test
 
-Acessibilidade mínima: controles de zoom por botão, lista/painel de países como alternativa ao clique espacial, foco visível, texto para dados importantes e cores com contraste. O mapa não é fonte de verdade, e a câmera não afeta o RNG nem a economia.
+`hexLayout.ts` projeta os centros pointy-top pela relação `x = s × √3 × (q + r/2)` e `y = s × 3/2 × r`, com raio gráfico `s = 1` por padrão. A inversa usa `q = (√3/3 × x − y/3) / s` e `r = (2/3 × y) / s`. O enquadramento usa os vértices extremos, incluindo o avanço de meia largura da linha ímpar quando ela existe. A lógica de índice continua odd-r e row-major, via `offsetToAxial` e `axialToIndex` do motor. [Red Blob Games — Hex to pixel e pixel to hex](https://www.redblobgames.com/grids/hexagons/#hex-to-pixel)
+
+O hit test subtrai a posição do Canvas na janela, desfaz a câmera e converte o resultado para axial fracionário. O cube rounding adiciona o terceiro eixo `t = −q − r`, arredonda os três e corrige o de maior erro para manter a soma zero. Empates exatos favorecem, em ordem, `t`, `r` e `q` na correção. Cada `Math.round` resolve meio inteiro em direção ao maior inteiro. A aritmética em ponto flutuante pode deslocar pontos matematicamente exatos sobre uma aresta ou um vértice. O hexágono discreto escolhido pode estar fora da grade, caso em que o índice é `null`. [Red Blob Games — Hex rounding](https://www.redblobgames.com/grids/hexagons/#rounding)
+
+### 11.2 Câmera e entrada
+
+`camera.ts` aplica `tela = mundo × zoom + deslocamento` por eixo em pixels CSS. A inversa calcula `mundo = (tela − deslocamento) / zoom`. `fitCamera` centraliza os limites gráficos com margem de até 20 px. A escala vai de 100% a 600% do enquadramento. A roda ancora o zoom no cursor, e os botões usam o centro visível. O limite de deslocamento pode ajustar essa âncora perto das bordas. Em cada eixo, a câmera mantém uma faixa visível que leva em conta até 72 px de margem e desconta os cantos vazios do retângulo da grade com um recuo de até 1,5 raio. O botão **Enquadrar** e mudanças no tamanho CSS restauram a vista completa.
+
+O arraste usa Pointer Events, captura do ponteiro e limiar de 5 px CSS. `pointercancel` e `lostpointercapture` encerram o gesto. Uma soltura após arraste preserva o destaque anterior. Com foco no Canvas, as setas movem a câmera. O clique identifica terra, mar ou área externa e apresenta terreno e coordenadas na própria tela. Esse destaque é local à UI e mantém a partida na mesma revisão.
+
+### 11.3 Projeção, desenho e ciclo de vida
+
+`politicalMap.ts` projeta células e centros uma vez por montagem da geografia. Reutiliza `getAxialNeighbors` na ordem leste → sudeste → sudoeste → oeste → noroeste → nordeste. Cada lado compartilhado fica com o hexágono de menor índice. A grade discreta separa células do mesmo país ou duas células de mar. A costa separa terra e mar. As bordas externas contornam a grade, e as fronteiras nacionais mais espessas separam países diferentes.
+
+`renderer.ts` preenche as células com as cores dos países e usa a referência do oceano `#245577` já definida no motor. Depois desenha grade, contorno, costas, fronteiras e destaque. Os marcadores correspondem aos centros identificados por `capitalHexId` e mantêm tamanho legível em pixels CSS.
+
+`MapCanvas` usa `useRef` para acessar o Canvas e encaminhar os controles para o efeito, que detém câmera, ponteiro e frame pendente. A UI mantém o zoom exibido e o diagnóstico do clique em estado local. O `ResizeObserver` mede o tamanho CSS. O buffer usa o tamanho arredondado pelo `devicePixelRatio` e a transformação de desenho incorpora a escala efetiva de cada eixo. O ponteiro continua em pixels CSS. Dimensões nulas adiam o desenho, e uma mudança apenas de densidade preserva a câmera.
+
+O mapa redesenha por invalidação em `requestAnimationFrame`, com um frame pendente por vez para câmera, clique, resize ou carregamento. A desmontagem cancela o frame, desconecta o observer e a escuta de densidade, remove os listeners e libera a captura ativa. O ciclo extra de StrictMode instala esses recursos de novo. Os modos de terreno e província e o painel de países entram em P1.2-05. O refinamento de resize e desempenho fica em P1.2-07.
 
 ## 12. Persistência local e compatibilidade
 

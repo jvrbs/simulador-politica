@@ -7,7 +7,7 @@
 | Estado | Em implementação |
 | Referências | `GDD.md` v0.1.0; `ARCHITECTURE.md` v0.1.0 |
 | Plataforma | Navegador local; React + TypeScript; single-player |
-| Próximo marco | P1.2 — Interface e mapa interativo (ainda não iniciado) |
+| Marco ativo | P1.2 — Interface e mapa interativo |
 
 ## 1. Objetivo e regras de execução
 
@@ -31,7 +31,7 @@ O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das
 | --- | --- | --- | --- |
 | P1.0 | Repositório disponível | Aplicação React local e verificações funcionando | Concluído |
 | P1.1 | P1.0 | Mundo procedural reproduzível e validado | Concluído |
-| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Próximo · ainda não iniciado |
+| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Em implementação |
 | P1.3 | P1.2 | Relógio e persistência local | Pendente |
 | P2 | P1.3 | Simulação nacional autônoma por vários anos | Pendente |
 | P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Pendente |
@@ -106,15 +106,23 @@ Os quatro lotes totalizaram 400 mundos válidos e reproduzíveis. Os tempos e re
 
 | ID | Tarefa | Depende de | Evidência de conclusão |
 | --- | --- | --- | --- |
-| P1.2-01 | Criar motor local mínimo, comando de seleção de país e snapshot de leitura | P1.1 | Alterações aceitas apenas por comandos validados |
-| P1.2-02 | Implementar `EnginePort`, adaptador local, `GameSession` e store externa | 01 | Uma sessão autoritativa; fila serial; snapshot consistente |
-| P1.2-03 | Criar `MainMenu`, `NewGame`, `GameShell` e `WorldScreen` | 02 | Seed informada/aleatória cria partida; voltar ao menu encerra sessão |
-| P1.2-04 | Implementar geometria de tela, renderer Canvas 2D, câmera e hit test | 01, 03 | Mapa desenhado corretamente; zoom/pan e clique testados |
+| P1.2-01 | Criar motor local mínimo, comando de seleção de país e snapshot de leitura | P1.1 | Concluída e aprovada pelo proprietário |
+| P1.2-02 | Implementar `EnginePort`, adaptador local, `GameSession` e store externa | 01 | Concluída e aprovada pelo proprietário |
+| P1.2-03 | Criar `MainMenu`, `NewGame`, `GameShell` e `WorldScreen` | 02 | Concluída tecnicamente e aprovada pelo proprietário |
+| P1.2-04 | Implementar geometria de tela, renderer Canvas 2D, câmera e hit test | 01, 03 | Concluída tecnicamente, pendente de revisão do proprietário |
 | P1.2-05 | Criar `MapCanvas`, `MapModeSelector`, `CountryPanel` e alternativa de seleção por lista | 04 | Modos político, terreno e províncias funcionam |
 | P1.2-06 | Separar inspeção visual de escolha persistente da nação do jogador | 05 | Clicar em país alheio não troca o país controlado |
 | P1.2-07 | Ajustar resize, densidade de pixels, contraste e liberação de listeners | 04–06 | Sem vazamento observado em troca de sessão; mapa legível |
 
 Não criar um componente DOM para cada hexágono. Canvas desenha o mapa; React compõe painéis e controles. A store deve manter referência estável de snapshot até publicação real. O motor não importa componentes React nem APIs do navegador.
+
+P1.2-01 passou em `npm run check` e `npm run typecheck:engine`. Os 26 testes novos cobrem criação, falhas do gerador, seleção única, revisão, PRNG, proteção das configurações, snapshots e exportação. Os 183 testes anteriores passaram, incluindo os hashes de regressão geográfica.
+
+P1.2-02 passou em `npm run check` e `npm run typecheck:engine`. Os 24 testes de integração cobrem a composição com o motor real, a ordem de comandos e exportações, a publicação consistente, as inscrições, falhas e o descarte com operações pendentes. Os 209 testes anteriores e os hashes geográficos passaram.
+
+P1.2-03 passou em `npm run check` e `npm run typecheck:engine`, com 241 testes, incluindo os 233 anteriores, e os dez hashes geográficos de referência. No Firefox em desenvolvimento com StrictMode, foram conferidos a criação com seed manual e aleatória, o retorno ao menu, a recriação com a mesma seed, os totais do mundo, o foco por teclado, o layout de 1366 × 768 e 390 × 740 e a ausência de erros no console durante o fluxo normal.
+
+P1.2-04 passou em `npm run check` e `npm run typecheck:engine`, com 264 testes, incluindo os 241 anteriores, e os dez hashes geográficos. No Firefox com StrictMode, as seeds `0` e `32` apresentaram mapa enquadrado, cores nacionais e oito capitais nas posições esperadas. Foram conferidos zoom por roda e botões, arraste sem seleção, navegação pelas setas, reenquadramento, cliques em terra e mar, redimensionamento, densidade de pixels 2 e liberação dos recursos ao voltar ao menu.
 
 ### Aceitação do marco
 

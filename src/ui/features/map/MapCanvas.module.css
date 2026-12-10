@@ -1,0 +1,105 @@
+.panel {
+  min-width: 0;
+  align-self: start;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.toolbar,
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.8rem;
+  padding: 0.6rem 0.85rem;
+}
+
+.toolbar h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.controls button {
+  min-height: 2rem;
+  padding: 0.15rem 0.55rem;
+}
+
+.controls .zoomButton {
+  justify-content: center;
+  min-width: 2rem;
+  font-size: 1.05rem;
+}
+
+.zoomValue {
+  min-width: 3.25rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: clamp(17rem, 42vh, 29rem);
+  background: radial-gradient(ellipse at center, var(--surface), var(--background) 78%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.canvas[data-dragging] {
+  cursor: grabbing;
+}
+
+.canvas:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.canvas[hidden] {
+  display: none;
+}
+
+.footer {
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.footer p {
+  margin: 0;
+}
+
+.hint {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.capital {
+  width: 0.65rem;
+  height: 0.65rem;
+  border: 1px solid var(--text);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--focus) 25%, var(--background) 36%);
+}
+
+.inspection {
+  font-variant-numeric: tabular-nums;
+}
+
+.message {
+  padding-inline: 0.85rem;
+  color: var(--error-text);
+}

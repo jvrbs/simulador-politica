@@ -3,7 +3,7 @@
 **Um sandbox de estratégia política e simulação nacional, em um mundo fictício que evolui independentemente do jogador.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0 e P1.1 foram concluídos e aprovados. O motor gera e valida mundos geográficos em execução headless, com terrenos, países, capitais, províncias, identidades e potencial natural por terreno. O navegador exibe a tela inicial do bootstrap. P1.2 é o próximo marco.
+> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0 e P1.1 foram concluídos e aprovados. P1.2 é o marco ativo. O navegador permite criar uma partida com seed manual ou aleatória e explorar o mapa político gerado.
 
 ## Sobre o jogo
 
@@ -50,18 +50,20 @@ Diplomacia formal, tratados comerciais, sanções, alianças, exigências diplom
 
 ## Arquitetura
 
-O projeto adota um monólito modular. No bootstrap, o motor em TypeScript já está separado da interface React e das APIs do navegador. Na arquitetura planejada, ele concentra as regras e o estado autoritativo do jogo, enquanto a UI envia comandos e apresenta snapshots de leitura.
+O projeto adota um monólito modular. O motor em TypeScript encapsula o estado autoritativo da partida. A sessão executa comandos e exportações em ordem por meio de uma porta assíncrona para o adaptador local. A interface React observa a store de leitura da sessão.
 
 ```mermaid
 flowchart TD
-    UI[React: telas e componentes] --> APP[Aplicação: sessão, relógio e store]
-    UI --> MAP[Canvas 2D: mapa]
-    APP --> PORT[Porta de execução do motor]
-    PORT --> ENGINE[Motor de simulação TypeScript]
-    APP --> SAVE[Persistência via IndexedDB]
+    UI[React e controlador de navegação] --> SESSION[GameSession]
+    UI --> LOCAL[Adaptador local]
+    UI --> MAP[Mapa político em Canvas 2D]
+    SESSION --> STORE[Store de leitura]
+    SESSION --> PORT[EnginePort]
+    LOCAL -. implementa .-> PORT
+    LOCAL --> ENGINE[Motor de simulação TypeScript]
 ```
 
-A execução inicial será local na thread principal. Um adaptador com Web Worker poderá ser introduzido posteriormente sem alterar as regras de domínio.
+A execução é local na thread principal. Um adaptador com Web Worker poderá ser introduzido posteriormente sem alterar as regras de domínio.
 
 ### Estrutura atual
 
@@ -76,20 +78,30 @@ A execução inicial será local na thread principal. Um adaptador com Web Worke
 │   ├── main.tsx
 │   ├── engine/
 │   │   ├── config/               # perfis e coeficientes
+│   │   ├── core/                 # criação da partida, comandos e snapshots
 │   │   ├── model/                # estado serializável
 │   │   ├── random/               # PRNG
 │   │   ├── selectors/            # indicadores derivados
 │   │   ├── world/                # geometria, geração e validação
 │   │   └── version.ts
+│   ├── application/
+│   │   ├── ports/enginePort.ts   # contrato assíncrono
+│   │   ├── session/gameSession.ts
+│   │   └── store/sessionStore.ts
+│   ├── infrastructure/
+│   │   └── engine/localEngineAdapter.ts
 │   └── ui/
 │       ├── App.tsx
-│       ├── components/
-│       │   ├── Welcome.tsx
-│       │   └── Welcome.module.css
-│       └── styles/
-│           └── global.css
+│       ├── gameFlow.ts          # navegação e ciclo de vida da sessão
+│       ├── components/          # cabeçalho compartilhado
+│       ├── features/map/        # projeção hexagonal, câmera e Canvas 2D
+│       ├── hooks/               # leitura da store externa
+│       ├── screens/             # MainMenu, NewGame, GameShell e WorldScreen
+│       └── styles/              # tokens e layout compartilhado
 └── tests/
     ├── engine/                   # fixtures, regressões e benchmark headless
+    ├── integration/             # sessão, adaptador local e fluxo das telas
+    ├── ui/                      # geometria, câmera e projeção política
     └── infrastructure.test.ts
 ```
 
@@ -127,7 +139,7 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço local informado pelo Vite no terminal. Para conferir a build, execute `npm run build` e depois `npm run preview`.
+Abra o endereço local informado pelo Vite no terminal. Selecione **Nova partida**, escolha uma seed aleatória ou digite `0` no modo manual e clique em **Gerar mundo**. O mapa político abre enquadrado com fronteiras e capitais. Use a roda ou os botões para ampliar, arraste ou use as setas com foco no mapa para mover a câmera e clique em um hexágono para ler suas coordenadas e terreno. **Enquadrar** restaura a vista completa. Voltar ao menu encerra a partida. O salvamento entra em P1.3. Para conferir a build, execute `npm run build` e depois `npm run preview`.
 
 | Comando | O que executa |
 | --- | --- |
@@ -174,7 +186,7 @@ A persistência via IndexedDB será implementada em P1.3. Os saves ficarão asso
 | --- | --- | --- |
 | P1.0 | Bootstrap React + TypeScript e verificações | Concluído |
 | P1.1 | Geração procedural e testes de invariantes | Concluído |
-| P1.2 | Mapa interativo e seleção do país | Próximo · ainda não iniciado |
+| P1.2 | Mapa interativo e seleção do país | Em implementação · mapa político com câmera e inspeção de hexágonos |
 | P1.3 | Relógio e persistência | Pendente |
 | P2 | Economia, população e mundo autônomo | Pendente |
 | P3 | Primeiro ciclo eleitoral e governamental jogável | Pendente |

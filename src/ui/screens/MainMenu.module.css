@@ -1,0 +1,92 @@
+.hero {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 4rem);
+  padding-block: clamp(2rem, 6vh, 5rem);
+}
+
+.intro {
+  padding-inline-start: clamp(0rem, 2.5vw, 2.2rem);
+}
+
+.intro h1 {
+  margin: 0;
+  font-size: clamp(3rem, 7vw, 6.15rem);
+  font-weight: 710;
+  line-height: 0.98;
+  letter-spacing: -0.07em;
+}
+
+.intro h1 span {
+  display: block;
+  color: var(--accent);
+}
+
+.intro p {
+  max-width: 24rem;
+  margin: 1.5rem 0 1.8rem;
+  font-size: clamp(1rem, 1.5vw, 1.18rem);
+  color: var(--text-muted);
+}
+
+.intro button {
+  min-width: 11rem;
+  min-height: 3.1rem;
+}
+
+.illustration {
+  background: radial-gradient(circle, hsl(204 32% 37% / 28%), transparent 65%);
+}
+
+.illustration svg {
+  display: block;
+  width: 100%;
+  max-height: 30rem;
+}
+
+.outerRing,
+.cardinal {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.outerRing {
+  stroke-dasharray: 2 8;
+}
+
+.globe {
+  stroke: var(--border-strong);
+  stroke-width: 1.15;
+}
+
+.orbit {
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+
+.point {
+  fill: var(--accent-bright);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 1.1rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 46rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .illustration svg {
+    max-height: 13rem;
+  }
+}

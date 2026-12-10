@@ -4,10 +4,10 @@ export interface WorldConfig {
   readonly countryCount: number
 }
 
-export const initialWorldConfig: WorldConfig = {
+export const initialWorldConfig: WorldConfig = Object.freeze({
   width: 32,
   height: 24,
   countryCount: 8,
-}
+})
 
 export const initialTileCount = initialWorldConfig.width * initialWorldConfig.height

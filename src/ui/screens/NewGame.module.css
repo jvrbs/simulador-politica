@@ -1,0 +1,105 @@
+.setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.options {
+  min-width: 0;
+  display: grid;
+  gap: 0.65rem;
+  margin: 0 0 1.15rem;
+  padding: 0;
+  border: 0;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.option:has(:checked) {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}
+
+.option input {
+  accent-color: var(--accent-bright);
+  margin: 0.3rem 0 0;
+}
+
+.option strong,
+.option small {
+  display: block;
+}
+
+.option small,
+.seedField small {
+  margin-top: 0.15rem;
+  color: var(--text-muted);
+  font-size: 0.83rem;
+}
+
+.seedField {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.2rem;
+}
+
+.seedField label {
+  font-size: 0.92rem;
+  font-weight: 620;
+}
+
+.seedField input {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.45rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--background);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.formActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  color: var(--text-muted);
+}
+
+.profile {
+  margin: 0;
+}
+
+.profile div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding-block: 0.7rem;
+  border-top: 1px solid var(--border);
+}
+
+.profile dt {
+  color: var(--text-muted);
+}
+
+.profile dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+@media (max-width: 43rem) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

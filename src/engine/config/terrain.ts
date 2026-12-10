@@ -29,14 +29,14 @@ export const terrainRules = Object.freeze({
   minSameBiomeEdgeShare: 0.65,
 })
 
-export const initialTerrainConfig: TerrainConfig = {
+export const initialTerrainConfig: TerrainConfig = Object.freeze({
   ...initialWorldConfig,
-  water: { target: 0.45, min: 0.35, max: 0.55 },
+  water: Object.freeze({ target: 0.45, min: 0.35, max: 0.55 }),
   landTilesPerCountry: 18,
   fieldTilesPerCountry: 2,
-  landTargets: { field: 0.45, forest: 0.25, mountain: 0.20, desert: 0.10 },
+  landTargets: Object.freeze({ field: 0.45, forest: 0.25, mountain: 0.20, desert: 0.10 }),
   biomeTolerance: terrainRules.maxBiomeTolerance,
   maxAttempts: terrainRules.maxAttempts,
-}
+})
 
-export const initialProvinceSize = { min: 5, max: 15 } as const
+export const initialProvinceSize = Object.freeze({ min: 5, max: 15 } as const)
