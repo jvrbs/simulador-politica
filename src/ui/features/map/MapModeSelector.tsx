@@ -24,7 +24,7 @@ export function MapModeSelector({ mode, onChange }: MapModeSelectorProps) {
         {mode === 'terrain' ? Object.values(terrainPalette).map(({ label, color }) => (
           <span key={label}><i style={{ background: color }} aria-hidden="true" />{label}</span>
         )) : mode === 'province' ? (
-          <><span>As cores distinguem províncias vizinhas.</span><span><i className={styles.unassigned} style={{ backgroundColor: unassignedLandColor }} aria-hidden="true" />Terra sem província</span></>
+          <><span>Fronteira nacional mais espessa que a provincial</span><span><i className={styles.unassigned} style={{ backgroundColor: unassignedLandColor }} aria-hidden="true" />Terra sem província</span></>
         ) : <span>Cores nacionais · Consulte os países na lista.</span>}
       </div>
     </div>

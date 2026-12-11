@@ -2,7 +2,7 @@
 
 > Versão: 0.1.0 · 08/12/2026  
 > Referência de design: `GDD.md` v0.1.0, especialmente §§ 2, 8, 12, 14–18.  
-> Status: bootstrap P1.0 e geração geográfica P1.1 concluídos e aprovados. P1.2 é o marco ativo. O navegador permite explorar os modos político, terrenos e províncias e inspecionar países pelo mapa ou por lista. A escolha definitiva da nação ainda não está disponível na interface.
+> Status: P1.0, P1.1 e P1.2 foram concluídos e aprovados pelo proprietário. A versão atual permite gerar partidas, explorar os modos político, terrenos e províncias, inspecionar países pelo mapa ou pela lista e escolher definitivamente uma nação. P1.3 é o próximo marco e ainda não começou.
 >
 > Decisão do proprietário: React, interface dividida em componentes e motor TypeScript sem API de rede.
 
@@ -10,7 +10,7 @@
 
 Construir um jogo de estratégia política local, single-player, em um navegador desktop. A simulação é a fonte de verdade da partida; a interface apresenta seu estado e envia intenções do jogador. O motor roda sem DOM, React, Canvas, rede, IndexedDB ou relógio de parede. Deve ser possível executá-lo em testes Node.js com a mesma seed e sequência de comandos usadas pelo navegador.
 
-O GDD define **o que** o jogo faz; este documento define **como** implementá-lo. Em caso de divergência sobre escopo, prevalece o GDD, exceto a escolha de React, expressamente atualizada nesta etapa. Fórmulas e constantes provisórias pertencem à configuração de balanceamento, futuramente descrita em `BALANCING.md`.
+O GDD define **o que** o jogo faz, e este documento define **como** implementá-lo. Em caso de divergência sobre escopo, prevalece o GDD, com a escolha de React aprovada posteriormente pelo proprietário. Fórmulas e constantes provisórias são registradas em `BALANCING.md`.
 
 Não implementar em P1 todos os módulos listados para o MVP. Não implementar diplomacia formal, sanções, alianças, guerras, alterações territoriais, simulação regional ativa ou atributos fixos do jogador no MVP, conforme a baseline do GDD. Comércio bilateral básico por rotas entra em M2. Províncias são passivas, fronteiras fixas e o exército é abstrato. A campanha do jogador congela o mundo integralmente.
 
@@ -23,7 +23,7 @@ Não implementar em P1 todos os módulos listados para o MVP. Não implementar d
 | Vite | Servidor de desenvolvimento local e build estático | P1 |
 | Canvas 2D | Mapa hexagonal e interação espacial | P1 |
 | CSS Modules + CSS global mínimo | Estilos, tokens e layout | P1 |
-| IndexedDB nativo | Persistência local assíncrona | P1 |
+| IndexedDB nativo | Persistência local assíncrona | Planejado para P1.3 |
 | Vitest | Testes unitários e de integração headless | P1 |
 | ESLint | Qualidade e regras de dependência | P1 |
 | Web Worker dedicado | Executar motor fora da thread da UI | Somente após medir necessidade, a partir de P2 |
@@ -37,20 +37,17 @@ Usar versões estáveis compatíveis entre si no bootstrap real, registrar a ver
 
 ```mermaid
 flowchart TD
-    UI[React: telas e componentes] --> APP[Aplicação: sessão e store de leitura]
-    MAP[Canvas: renderização e hit test] --> UI
-    APP --> PORT[Contrato EnginePort]
-    PORT --> LOCAL[Adaptador local]
-    PORT -. futuro .-> WORKER[Adaptador Web Worker]
-    LOCAL --> CORE[Motor TypeScript puro]
-    WORKER --> CORE
-    APP --> SAVE[Adaptador de saves IndexedDB]
-    CORE --> RULES[Regras, sistemas e catálogo de ações]
-    CORE --> MODEL[Estado, eventos e RNG]
-    TEST[Testes headless] --> CORE
+    UI[UI: React e Canvas] --> APP[Aplicação: GameSession e store]
+    UI -->|gameFlow compõe| LOCAL[Infraestrutura: adaptador local]
+    UI -->|tipos e consultas puras| CORE[Motor TypeScript]
+    APP --> PORT[Aplicação: EnginePort]
+    APP -->|tipos| CORE
+    PORT -->|tipos| CORE
+    LOCAL -->|implementa| PORT
+    LOCAL --> CORE
 ```
 
-Setas indicam dependência de código ou uso do contrato. Em execução há respostas/snapshots de volta para a aplicação e UI. O Worker é um ambiente de execução alternativo do motor, não um sistema de negócio. IndexedDB é acessado pela aplicação por um adaptador de persistência, nunca pelo domínio.
+As setas mostram dependências do código da P1.2. Em execução, a sessão chama o adaptador pela porta e publica respostas e snapshots para a UI. O acesso planejado a IndexedDB passará por um adaptador de persistência. Um eventual Worker hospedará o mesmo motor.
 
 | Camada | Responsabilidade | Não faz |
 | --- | --- | --- |
@@ -59,21 +56,21 @@ Setas indicam dependência de código ou uso do contrato. Em execução há resp
 | `infrastructure` | Implementar porta de execução local/Worker, IndexedDB, integração com navegador | Decidir resultados de eleições ou mutar regras |
 | `ui` | Exibir snapshots, capturar interações, selecionar ações, Canvas e estado visual | Alterar diretamente países, tesouro, campanha ou RNG |
 
-A raiz `main.tsx`/`App.tsx` compõe as dependências. O motor não importa nenhuma das outras camadas. Módulos de domínio podem depender de tipos compartilhados do próprio motor; sistemas não executam uns aos outros por importações circulares. O orquestrador estabelece a ordem de execução. Preferir funções e tipos de dados a heranças e singletons.
+`main.tsx` monta `App`, que delega a composição e o ciclo de vida da sessão a `gameFlow.ts`. O motor importa somente módulos internos. Sistemas futuros terão uma ordem de execução definida pelo orquestrador. Preferir funções e tipos de dados a heranças e singletons.
 
 ## 4. Estrutura do repositório
 
-Árvore alvo incremental; `[P2]`, `[P3]`, `[M1]`, `[M2]`, `[M3]` e `[opt]` são marcos, não nomes de pasta. Criar somente arquivos que tenham função na entrega atual.
+A árvore alvo abaixo combina a estrutura da P1.2 com módulos planejados. A árvore do checkout consolidado está no [README.md](README.md#estrutura-atual). Os marcadores entre colchetes identificam marcos. Criar arquivos conforme a necessidade de cada entrega.
 
 ```text
 simulador-de-nacoes/
 ├── GDD.md
 ├── ARCHITECTURE.md
 ├── README.md
-├── ROADMAP.md                    # a produzir
-├── BALANCING.md                  # a produzir
-├── BACKLOG.md                    # a produzir
-├── AGENTS.md                     # a produzir
+├── ROADMAP.md
+├── BALANCING.md
+├── BACKLOG.md
+├── AGENTS.md
 ├── package.json
 ├── package-lock.json
 ├── index.html
@@ -81,10 +78,10 @@ simulador-de-nacoes/
 ├── tsconfig*.json
 ├── eslint.config.*
 ├── src/
-│   ├── main.tsx                  # composição e montagem React
+│   ├── main.tsx                  # montagem React
 │   ├── engine/
 │   │   ├── model/                # ids, estado e tipos de domínio
-│   │   ├── core/                 # GameEngine, comandos, scheduler lógico
+│   │   ├── core/                 # GameEngine e comandos; scheduler em P1.3
 │   │   ├── config/               # regras e coeficientes por versão
 │   │   ├── random/               # RNG com seed e estado serializável
 │   │   ├── world/                # geração, hexágonos e províncias
@@ -104,23 +101,25 @@ simulador-de-nacoes/
 │   │   ├── ai/                   # [P2+] Utility AI
 │   │   └── selectors/            # consultas e indicadores derivados
 │   ├── application/
-│   │   ├── ports/                # EnginePort e SaveRepository
+│   │   ├── ports/                # EnginePort; SaveRepository em P1.3
 │   │   ├── session/              # GameSession e fila de operações
-│   │   ├── clock/                # relógio real e velocidades
+│   │   ├── clock/                # [P1.3] relógio real e velocidades
 │   │   ├── store/                # snapshot imutável para React
-│   │   └── saves/                # envelopes, validação e migrações
+│   │   └── saves/                # [P1.3] envelopes, validação e migrações
 │   ├── infrastructure/
 │   │   ├── engine/               # LocalEngineAdapter
-│   │   ├── persistence/          # IndexedDbSaveRepository
+│   │   ├── persistence/          # [P1.3] IndexedDbSaveRepository
 │   │   └── worker/               # [opt] protocolo e worker dedicado
 │   └── ui/
 │       ├── App.tsx
-│       ├── hooks/                # useGame, hooks do mapa etc.
+│       ├── gameFlow.ts           # composição da sessão e navegação
+│       ├── hooks/                # useGameSessionSnapshot
 │       ├── screens/
-│       │   ├── MainMenu/
-│       │   ├── NewGame/
-│       │   ├── LoadGame/
-│       │   ├── WorldScreen/
+│       │   ├── MainMenu.tsx
+│       │   ├── NewGame.tsx
+│       │   ├── GameShell.tsx
+│       │   ├── WorldScreen.tsx
+│       │   ├── LoadGame/         # [P1.3]
 │       │   └── ElectionScreen/   # [P3]
 │       ├── features/
 │       │   ├── map/              # MapCanvas, hexLayout, camera, renderer
@@ -134,7 +133,8 @@ simulador-de-nacoes/
 │       └── styles/              # tokens.css, global.css
 └── tests/
     ├── engine/                  # regras e invariantes
-    ├── integration/             # fluxo entre sistemas e saves
+    ├── integration/             # sessão e navegação; saves em P1.3
+    ├── ui/                      # testes de interface e fixtures de navegador
     └── scenarios/               # simulação headless de longo prazo
 ```
 
@@ -264,13 +264,15 @@ sequenceDiagram
 
 ## 7. Relógio, ticks e modos de jogo
 
+O relógio e o calendário são propostas para P1.3. A execução mensal e os modos políticos entram nos marcos seguintes.
+
 ### 7.1 Separar três conceitos
 
 - Tempo real: utilizado pelo controlador da aplicação para decidir quando pedir avanço. Não altera regras de simulação.
 - Tempo mundial: contador inteiro de dias; sistemas mensais rodam nas fronteiras de mês, no calendário lógico escolhido. O GDD não fixa equivalência segundos/dias nem calendário exato; proposta inicial é calendário gregoriano fictício com origem definida na configuração, sem fusos horários do navegador.
 - Tempo eleitoral: semanas de 1 a 8 e rodadas de debate. Não avança dias mundiais.
 
-P1 oferece pausa e velocidades configuráveis (1×, 2×, 5×, 10× como proposta). A velocidade determina quantos dias avançar por unidade de tempo, não multiplica resultados das fórmulas. Comandar um dia por vez ou lotes limitados, sem ultrapassar barreiras de decisão. `advance-days` não usa timer internamente. O relógio da aplicação limita trabalho por lote e cede o controle ao navegador; nenhuma fila infinita de ticks quando houver lentidão. Pausar ou descartar tempo real acumulado quando a aba fica oculta; sem simulação offline no MVP. Não vincular ticks a frames do Canvas. Simulações headless não usam timers.
+P1.3 prevê pausa e velocidades configuráveis (1×, 2×, 5×, 10× como proposta). A velocidade determina quantos dias avançar por unidade de tempo. Comandar um dia por vez ou lotes limitados, sem ultrapassar barreiras de decisão. `advance-days` usará tempo lógico, com o relógio da aplicação limitando o trabalho por lote e cedendo o controle ao navegador. Pausar ou descartar tempo real acumulado quando a aba fica oculta. O Canvas e os testes headless seguem independentes do relógio real.
 
 ### 7.2 Ordem mensal proposta (revisar com BALANCING)
 
@@ -466,6 +468,8 @@ declare function createGameSession(port: EnginePort): Promise<GameSession>
 
 ### 10.2 O que fica em cada lugar
 
+A divisão abaixo inclui responsabilidades previstas para os marcos posteriores.
+
 | Estado | Dono |
 | --- | --- |
 | Países, regras, data do jogo, fundos, campanha, histórico | Motor |
@@ -491,7 +495,7 @@ App
 
 **Ciclo de vida.** `App` cria o controlador `gameFlow` em um efeito e guarda a instância em `useRef`. O efeito só instala o controlador. A submissão faz a composição `createLocalEngine(seed)` → `createGameSession(port)` e publica a partida após a primeira leitura. O controlador bloqueia submissões concorrentes e o retorno ao menu enquanto aguarda a inicialização. A geração do mundo é síncrona na thread principal. Em StrictMode, o ciclo inicial extra de setup e cleanup ocorre antes de uma submissão, quando ainda não há sessão. Retornar ao menu encerra a sessão ativa. Desmontar o `App` encerra o controlador e libera a sessão ativa ou descarta a sessão que vier a concluir depois.
 
-**Leitura e falhas.** `GameShell` usa `useGameSessionSnapshot(session)`, que passa `subscribe` e `getSnapshot` diretamente a `useSyncExternalStore`. O React cuida da desinscrição na desmontagem. `WorldScreen` recebe apenas o snapshot, passa a geografia ao mapa, coordena a inspeção visual e indica o estado da escolha da nação. O formulário preserva a seed e o diagnóstico da falha de geração para permitir uma nova tentativa. Em uma falha da sessão, `GameShell` identifica os dados como o último snapshot confirmado e oferece o retorno ao menu.
+**Leitura e falhas.** `GameShell` usa `useGameSessionSnapshot(session)`, que passa `subscribe` e `getSnapshot` diretamente a `useSyncExternalStore`. O React cuida da desinscrição na desmontagem. `WorldScreen` recebe o snapshot e um callback de escolha enquanto a sessão está operacional. A tela passa a geografia ao mapa, coordena a inspeção visual e indica o estado da escolha da nação. O formulário preserva a seed e o diagnóstico da falha de geração para permitir uma nova tentativa. Em uma falha da sessão, `GameShell` identifica os dados como o último snapshot confirmado e oferece o retorno ao menu.
 
 **Direção visual provisória.** Os tokens em `src/ui/styles/global.css` definem tema escuro azulado, destaque dourado, tipografia de sistema e o azul de referência do oceano `#245577`. Os CSS Modules definem as telas, com painéis que se empilham em janelas estreitas. O globo abstrato do menu é uma ilustração local em SVG.
 
@@ -528,6 +532,14 @@ export function CountryButton({ name, selected, onSelect }: CountryButtonProps) 
 
 O pai decide qual país está selecionado e passa o callback. A regra de gerar países não vive no botão. React re-renderiza quando props/estado/subscrições mudam. Não alterar props diretamente; manter render puro, sem RNG, geração, ticks, saves ou despacho de comandos no corpo do componente. Effects devem limpar listeners e `requestAnimationFrame`; StrictMode pode executar ciclos adicionais de setup/cleanup no desenvolvimento. Não usar effects para copiar valores derivados em novo estado; calcular diretamente. `useMemo`/`useCallback` somente se houver ganho ou necessidade de identidade estável. Aprender JSX, props, estado, eventos, listas/keys e hooks construindo P1; não estudar todas as bibliotecas antes de começar.
 
+### 10.5 Escolha da nação em P1.2-06
+
+O cabeçalho de `WorldScreen`, o painel e a lista leem `selectedPlayerCountryId` do snapshot. A lista continua usando `aria-pressed` para identificar o país inspecionado. O rótulo **Minha nação** vem separadamente da escolha publicada pelo motor. O painel exibe **Nação estrangeira** quando a inspeção aponta para outro país.
+
+Enquanto a partida estiver sem nação e houver um país válido inspecionado, o painel oferece **Jogar com [país]**. `WorldScreen` guarda o ID em confirmação e limpa a intenção se a inspeção mudar de país ou for encerrada. O painel avisa que a escolha é definitiva nesta partida e oferece confirmação e cancelamento. Confirmar entrega o ID que estava na confirmação a `GameShell`. Abrir, cancelar e inspecionar são ações locais.
+
+`GameShell` consulta a sessão antes de enviar `choose-country`. Uma referência por operação bloqueia cliques repetidos no intervalo antes da renderização do estado pendente. O sucesso publica uma revisão e reaproveita as referências de `world` e dos indicadores. A mesma geografia conserva câmera, zoom, modo e inspeção. Uma rejeição esperada mostra a mensagem de `CommandResult`. Se a sessão passa a `failed`, a interface bloqueia novas escolhas e identifica o último snapshot confirmado, mesmo que a execução tenha ocorrido antes da falha na leitura. O fim da sessão invalida respostas em andamento. Uma nova partida começa sem escolha.
+
 ## 11. Canvas e interação do mapa
 
 P1.2-04 introduziu o Canvas 2D, a câmera e o hit test. P1.2-05 estende o mesmo desenho aos três modos. `MapCanvas` recebe a geografia imutável, `mode`, `inspectedCountryId`, `selectedHexId` e os callbacks `onModeChange` e `onInspectHex`. Os módulos gráficos ficam em `src/ui/features/map/`; os componentes nacionais, em `src/ui/features/country/`.
@@ -540,19 +552,21 @@ O hit test subtrai a posição do Canvas na janela, desfaz a câmera e converte 
 
 ### 11.2 Câmera e entrada
 
-`camera.ts` aplica `tela = mundo × zoom + deslocamento` por eixo em pixels CSS. A inversa calcula `mundo = (tela − deslocamento) / zoom`. `fitCamera` centraliza os limites gráficos com margem de até 20 px. A escala vai de 100% a 600% do enquadramento. A roda ancora o zoom no cursor, e os botões usam o centro visível. O limite de deslocamento pode ajustar essa âncora perto das bordas. Em cada eixo, a câmera mantém uma faixa visível que leva em conta até 72 px de margem e desconta os cantos vazios do retângulo da grade com um recuo de até 1,5 raio. O botão **Enquadrar** e mudanças no tamanho CSS restauram a vista completa.
+`camera.ts` aplica `tela = mundo × zoom + deslocamento` por eixo em pixels CSS. A inversa calcula `mundo = (tela − deslocamento) / zoom`. `fitCamera` centraliza os limites gráficos com margem de até 20 px. A escala vai de 100% a 600% do enquadramento. A roda ancora o zoom no cursor, e os botões usam o centro visível. O limite de deslocamento pode ajustar essa âncora perto das bordas. Em cada eixo, a câmera mantém uma faixa visível que leva em conta até 72 px de margem e desconta os cantos vazios do retângulo da grade com um recuo de até 1,5 raio. O botão **Enquadrar** restaura a vista completa. Ao mudar as dimensões CSS, `resizeCamera` calcula o ponto do mundo no centro anterior e o zoom relativo ao enquadramento anterior. Aplica o mesmo zoom relativo ao novo enquadramento e posiciona a câmera usando esse ponto central. Se o limite de deslocamento exigir correção, ele tem prioridade sobre o centro exato. Uma vista integralmente centralizada permanece enquadrada.
 
-O arraste usa Pointer Events, captura do ponteiro e limiar de 5 px CSS. `pointercancel` e `lostpointercapture` encerram o gesto. Uma soltura após arraste preserva o destaque anterior. Com foco no Canvas, as setas movem a câmera. O clique identifica terra, mar ou área externa e apresenta terreno e coordenadas na própria tela. Esse destaque é local à UI e mantém a partida na mesma revisão.
+O arraste usa Pointer Events, captura do ponteiro e limiar de 5 px CSS. `pointercancel` e `lostpointercapture` encerram o gesto. Uma soltura após arraste preserva o destaque anterior. Resize ou perda das dimensões durante um gesto encerra o arraste, libera a captura e descarta a soltura como clique. Com foco no Canvas, as setas movem a câmera. O clique identifica terra, mar ou área externa e apresenta terreno e coordenadas na própria tela. Esse destaque é local à UI e mantém a partida na mesma revisão.
 
 ### 11.3 Projeção, desenho e ciclo de vida
 
-`politicalMap.ts` mantém o nome e o contrato inicial, ampliado com cores de terrenos/províncias, IDs de células e arestas provinciais. Projeta geometria e centros uma vez por montagem da geografia. Reutiliza `getAxialNeighbors` na ordem leste → sudeste → sudoeste → oeste → noroeste → nordeste. Cada lado compartilhado fica com o hexágono de menor índice e pertence a uma única categoria: grade, limite provincial, costa, fronteira nacional ou contorno externo. Limites provinciais incluem o encontro entre uma província e terra sem província do mesmo país. Uma fronteira entre países tem prioridade sobre a divisão provincial.
+`politicalMap.ts` projeta a geometria, os centros, as cores e as arestas a partir da referência de `world`. Cada instalação do efeito de `MapCanvas` constrói uma projeção e a reaproveita nos desenhos. Reutiliza `getAxialNeighbors` na ordem leste → sudeste → sudoeste → oeste → noroeste → nordeste. Cada lado compartilhado fica com o hexágono de menor índice. As categorias de aresta são grade, limite provincial, costa, fronteira nacional e contorno externo. Limites provinciais incluem o encontro entre uma província e terra sem província do mesmo país. Uma fronteira entre países tem prioridade sobre a divisão provincial.
 
-`renderer.ts` é compartilhado pelos três modos. `cellFill` escolhe o preenchimento sem recalcular a geometria. O modo político reutiliza as cores nacionais do motor; `mapMode.ts` centraliza a paleta de terrenos e seus rótulos: campo `#A8BC79`, floresta `#3F734D`, montanha `#979DA5`, deserto `#DBBA7D`, mar `#245577`. Legenda e composição territorial usam essa mesma paleta. O modo provincial usa a coloração determinística descrita abaixo. Terras sem província ficam cinzentas e hachuradas; mar continua azul. O destaque nacional percorre todas as células com o mesmo `countryId`, incluindo ilhas. O desenho aplica depois grade, limites provinciais, contorno, costas, fronteiras nacionais e destaque hexagonal. As fronteiras nacionais usam 1,65 px CSS; as provinciais, 1 px, somente no modo provincial (nos demais recebem o estilo da grade). Cada aresta é desenhada uma vez. Os oito marcadores de capital continuam em todos os modos, identificados por `capitalHexId` e com tamanho legível em pixels CSS.
+`renderer.ts` é compartilhado pelos três modos. `cellFill` escolhe o preenchimento sem recalcular a geometria. O modo político reutiliza as cores nacionais do motor; `mapMode.ts` centraliza a paleta de terrenos e seus rótulos: campo `#A8BC79`, floresta `#3F734D`, montanha `#979DA5`, deserto `#DBBA7D`, mar `#245577`. Legenda e composição territorial usam essa mesma paleta. O modo provincial usa a coloração determinística descrita abaixo. Terras sem província ficam cinzentas e hachuradas; mar continua azul. O destaque nacional percorre todas as células com o mesmo `countryId`, incluindo ilhas. O desenho aplica depois grade, limites provinciais, contorno, costas, fronteiras nacionais e destaque hexagonal. As fronteiras nacionais usam 2 px CSS. No modo provincial, a linha provincial usa 1,25 px em cor escura e, nos outros modos, recebe o estilo da grade. Costas usam um traço mais claro contra o azul do oceano. Hachuras claras identificam terra sem província. Cada aresta é desenhada uma vez. Os oito marcadores de capital continuam em todos os modos, identificados por `capitalHexId` e com tamanho legível em pixels CSS.
 
-`MapCanvas` usa `useRef` para acessar o Canvas e encaminhar controles para o efeito, que detém câmera, ponteiro, projeção e frame pendente. Esse efeito depende somente de `world`. `useEffectEvent` permite que desenho e eventos instalados pelo efeito consultem as props atuais, sem closures obsoletas nem reinstalação dos recursos ao trocar modo ou inspeção. Um efeito separado invalida o desenho quando os valores visuais mudam. O zoom exibido e a disponibilidade do contexto são locais ao Canvas. O `ResizeObserver` mede o tamanho CSS. O buffer usa o tamanho arredondado pelo `devicePixelRatio` e a transformação de desenho incorpora a escala efetiva de cada eixo. O ponteiro continua em pixels CSS. Dimensões nulas adiam o desenho, e uma mudança apenas de densidade preserva a câmera.
+`MapCanvas` usa `useRef` para acessar o Canvas e encaminhar controles para o efeito, que detém câmera, ponteiro, projeção e frame pendente. Esse efeito depende somente de `world`. `useEffectEvent` permite que desenho e eventos instalados pelo efeito consultem as props atuais, sem closures obsoletas nem reinstalação dos recursos ao trocar modo ou inspeção. Um efeito separado invalida o desenho quando os valores visuais mudam. O zoom exibido e a disponibilidade do contexto são locais ao Canvas. O `ResizeObserver` mede o tamanho CSS. O buffer usa o tamanho arredondado pelo `devicePixelRatio` e a transformação de desenho incorpora a escala efetiva de cada eixo. O ponteiro continua em pixels CSS. Dimensões nulas suspendem o desenho e conservam a última câmera e o último tamanho válido. A restauração reaplica a regra de resize à última vista válida. Mudança apenas de DPR preserva a câmera, e o Canvas só recebe novos valores de largura e altura do buffer se o arredondamento produzir dimensões diferentes.
 
-O mapa redesenha por invalidação em `requestAnimationFrame`, com um frame pendente por vez para câmera, clique, modo, inspeção, resize ou carregamento. A desmontagem cancela o frame, desconecta o observer e a escuta de densidade, remove os listeners e libera a captura ativa. O ciclo extra de StrictMode instala esses recursos de novo. A coluna lateral tem largura fixa no desktop e se empilha abaixo em janelas menores; a altura CSS do Canvas independe do conteúdo nacional. Mudanças reais nas dimensões CSS ainda reenquadram o mapa, como em P1.2-04. O refinamento geral de resize fica em P1.2-07.
+O mapa redesenha por invalidação em `requestAnimationFrame`, com um frame pendente por vez para câmera, clique, modo, inspeção, resize ou carregamento. A desmontagem cancela o frame, desconecta o observer e a escuta de densidade, remove os listeners e libera a captura ativa. O ciclo extra de StrictMode instala esses recursos de novo. A tela da partida usa um cabeçalho compacto e aproveita até 88 rem de largura. A coluna lateral tem largura fixa no desktop e se empilha abaixo em janelas menores. O tamanho do Canvas independe do conteúdo do CountryPanel. A confirmação mantém o foco no controle ao cancelar e o leva ao título do painel quando o botão Confirmar sai da tela. A lista por teclado continua sendo a alternativa à inspeção espacial.
+
+O roteiro de teclado percorreu menu, formulário, controles do mapa, modos, lista, confirmação, cancelamento e retorno ao menu. A revisão de pares de cores encontrou 12,74:1 entre texto principal e fundo, 8,41:1 para texto secundário, 3,34:1 para bordas dos controles e 10,4:1 entre foco e superfície. Nas amostras gráficas, a fronteira nacional teve contraste mínimo de 3,24:1 com as cores nacionais, a costa teve 3,45:1 com o mar e a hachura teve 4,00:1 com a terra sem província. Esses resultados cobrem os pares amostrados e o roteiro realizado.
 
 ### 11.4 Inspeção nacional e estilos provinciais em P1.2-05
 
@@ -566,9 +580,11 @@ O mapa redesenha por invalidação em `requestAnimationFrame`, com um frame pend
 
 Os testes puros verificam paletas, adjacência, arestas únicas, ilhas, inspeção e preservação do estado autoritativo. Os testes TSX do Vitest renderizam os componentes em HTML no Node e exercitam o renderer com um contexto gráfico controlado; `tsconfig.app.json` inclui esses testes para verificar TSX e tipos DOM sem mudar o isolamento do motor.
 
-`tests/ui/mapInteractions.browser.html` executa separadamente 21 verificações com React, StrictMode, ResizeObserver e Canvas reais no navegador servido pelo Vite. O teste monta fixtures em uma raiz temporária e remove a raiz ao terminar, inclusive em falha. Compara a transformação gráfica com precisão de oito casas decimais, preservação do elemento Canvas, cliques, arraste, inspeção por lista, callbacks atuais, nova geografia e estado autoritativo. Os eventos de ponteiro são sintéticos e a captura nativa é substituída somente no Canvas da fixture; a captura real e o teclado continuam cobertos pelo roteiro manual. A página de teste não é importada pela aplicação nem incluída na build normal. Ela não faz parte de `npm run check`; abrir a URL de teste executa as verificações e apresenta o resultado. Layout e ausência de comportamento duplicado ao encerrar partidas foram também inspecionados manualmente; não houve medição formal de vazamento de memória.
+`tests/ui/mapInteractions.browser.html` executa separadamente 21 verificações de mapa, 16 de escolha e nove de resize e ciclo de vida com React, StrictMode, ResizeObserver e Canvas reais no navegador servido pelo Vite. Cada conjunto monta uma raiz temporária e a remove ao terminar, inclusive em falha. A fixture do mapa cobre transformação gráfica, identidade do Canvas, cliques, arraste, inspeção, nova geografia e preservação do estado. A fixture da escolha cobre confirmação, cancelamento, duplicidade, rejeição, falha de leitura após execução, preservação da câmera e descarte com resultado tardio. A fixture de resize cobre centro e zoom, viewport de altura zero, recuperação, gesto interrompido, agrupamento e cancelamento de frames e preservação do estado. Nas fixtures de mapa e resize, os eventos de ponteiro são sintéticos e a captura é simulada. A aplicação real é verificada separadamente com gestos nativos. A página de testes roda no servidor de desenvolvimento, fora da build e de `npm run check`.
 
 ## 12. Persistência local e compatibilidade
+
+Esta seção descreve o desenho previsto para P1.3. A exportação de estado implementada em P1.2 fornece uma cópia serializável em memória.
 
 IndexedDB armazena objetos estruturados por chave no navegador, sem servidor. Criar repositório simples com store `saves`, chave `id` e índice por `updatedAt` se necessário. Operações propostas: `list`, `get`, `put`, `delete`. IDs e timestamps de slots podem vir do ambiente real porque não influenciam a simulação. Distinguir versão do banco IndexedDB (estrutura de object stores) de versão do formato do save (conteúdo de jogo).
 
@@ -592,15 +608,34 @@ P1: save manual e lista de slots. Autosave após eventos importantes/intervalos 
 
 ## 13. Web Workers e desempenho
 
-P1 usa adaptador local e mede a latência de geração, ticks e interação. P2 pode introduzir Worker se lotes de simulação ou geração comprometerem a responsividade. Não mover código por antecipação. O engine continua puro e idêntico. A UI e IndexedDB ficam na thread principal; o Worker detém a instância autoritativa do motor quando ativo. Não manter um segundo motor concorrente no React.
+A P1.2 usa o adaptador local e mede a interação com o mapa. A latência de ticks será avaliada quando houver avanço temporal. A partir de P2, um Worker poderá hospedar o mesmo motor se medições identificarem impacto na responsividade. Nesse desenho, a UI e IndexedDB ficam na thread principal e a instância autoritativa fica no Worker.
 
 O protocolo futuro usa mensagens tipadas com `requestId`, `sessionId`, tipo e payload: `init`, `restore`, `dispatch`, `snapshot`, `export`, `dispose`. Respostas correlacionadas retornam resultado, revisão, estado ou erro. Processar mensagens em ordem, aceitar uma operação por vez; ignorar mensagens de sessões antigas após troca. Dados precisam ser compatíveis com structured clone; não transmitir funções ou classes com comportamento. O adaptador traduz mensagens para `EnginePort`. Uma resposta por lote de avanço é suficiente; não enviar cada hexágono a cada frame. `new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' })` é um padrão suportado pelo Vite. Medir custo de cópia antes de introduzir transferables, buffers ou memória compartilhada. Evitar `SharedArrayBuffer` no MVP.
 
 Definir metas práticas e testar no computador real do proprietário. Como referência, buscar interação de mapa fluida e evitar lotes que bloqueiem a thread principal por períodos perceptíveis; metas quantitativas dependem de perfil e dispositivo. Coletar tempo de geração, custo de tick, duração de batch, tamanho de save e número de eventos. Se acelerar anos, processar lotes limitados e interrompíveis. Não presumir que o navegador aguenta 100 anos em determinado tempo sem medir. `requestAnimationFrame` é para apresentação; o motor opera por tempo lógico, inclusive em testes.
 
+### 13.1 Medição do mapa em P1.2-07
+
+Firefox 161.0.1 headless, Linux x86-64, Intel Core i5-7200U, Vite em desenvolvimento com StrictMode, janela 1440 × 900, DPR 1 e 768 hexágonos. Uma instrumentação temporária envolveu a projeção e a função de desenho com `performance.now()`. O primeiro desenho foi amostrado em 20 partidas. O zoom e o arraste usaram 40 rajadas de oito entradas na seed `0`. A troca de modo percorreu 36 mudanças. P95 por ordem de amostra, com posição `ceil(0,95 × n)`.
+
+| Medida em ms | Amostras | Média | Mediana | P95 | Máximo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Construção da projeção | 40 | 2,55 | 2 | 4 | 8 |
+| Desenho do mapa completo | 20 | 6,80 | 7 | 8 | 9 |
+| Desenho no zoom | 40 | 5,65 | 6 | 8 | 8 |
+| Desenho no arraste | 40 | 4,45 | 4 | 6 | 8 |
+| Desenho na troca de modo | 36 | 5,50 | 5 | 7 | 8 |
+| Troca de modo até observar o desenho | 36 | 16,83 | 17 | 20 | 21 |
+
+As 320 entradas de zoom e as 320 de arraste pediram 40 frames por fase. As 36 mudanças de modo pediram 36. O máximo observado foi um frame pendente por Canvas, com zero desenhos em 600 ms de repouso. Nenhuma das interações ou a escolha na mesma geografia reconstruiu a projeção. Tempos de desenho cobrem execução JS e chamadas síncronas do Canvas; a última linha inclui a espera para observar a execução. Rastreamento de composição e tempo real até a apresentação ficaram fora do ensaio. A 60 Hz, 16,7 ms é o intervalo nominal do frame completo, compartilhado com eventos, layout, pintura e composição.
+
+O roteiro visual percorreu cinco tamanhos de janela, de 390 × 740 a 1920 × 1080. Na janela de 1024 × 768, a mesma vista usou buffers de 604 × 353, 755 × 442, 906 × 530 e 1208 × 707 para DPRs 1, 1,25, 1,5 e 2. O hit test identificou o mesmo hexágono de referência nos quatro casos. O ensaio usou emulação de DPR, sem transição entre monitores físicos.
+
+Em 20 ciclos com seeds variadas e repetidas, houve uma sessão e um Canvas ativos por partida, 20 descartes de adaptador e 40 inscrições/desinscrições da store devido ao ciclo extra de StrictMode. O balanço final ficou em zero para listeners do Canvas, ResizeObservers, listeners de matchMedia e frames pendentes. Houve 21 cancelamentos de frames. A captura em andamento deixou de existir ao remover o Canvas. A fixture também verificou cancelamento de gesto durante resize e descarte de operação de escolha pendente. As APIs de medição de heap consultadas não estavam disponíveis no Firefox usado. Os contadores verificam o ciclo de vida no ensaio, sem demonstrar ausência geral de vazamentos.
+
 ## 14. Testes e critérios de conclusão
 
-Usar Vitest com testes headless que importam `engine`, sem JSDOM para lógica pura. `tsc --noEmit` verifica tipos separadamente da transformação do Vite. ESLint verifica estilo e pode impedir importações indevidas do motor. Testes de integração de navegador/IndexedDB/Canvas podem usar ferramenta dedicada quando houver necessidade; em P1, também executar roteiro manual no navegador alvo. Não apresentar mocks como prova de persistência real.
+Vitest executa os testes headless com o motor real e sem JSDOM. `tsc -b` verifica os projetos separadamente da transformação do Vite. `npm run typecheck:engine` verifica o motor com ES2023, sem bibliotecas de navegador ou tipos de Node.js. O ESLint verifica estilo e restringe as importações do motor à própria camada. As fixtures de Canvas rodam no navegador com o Vite e complementam o roteiro na aplicação real.
 
 | Categoria | Exemplos |
 | --- | --- |
@@ -616,7 +651,7 @@ Usar Vitest com testes headless que importam `engine`, sem JSDOM para lógica pu
 
 Fixtures pequenas e seeds fixas para falhas reproduzíveis. Testes de propriedades simples podem iterar centenas de seeds sem biblioteca adicional. Comparar snapshots sem timestamps reais, que não pertencem à simulação. Aumentar testes a cada módulo. O objetivo é detectar problemas antes de integrar outros sistemas; testes não demonstram diversão nem substituem partidas manuais.
 
-Scripts desejados no bootstrap (nomes a configurar): `npm run dev`, `npm run build`, `npm run preview`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run test:watch`. Não afirmar que já existem. Configurar `typecheck`, lint e testes sem depender de internet após instalação. Não exigir CI remoto para jogar localmente; CI pode validar pull requests futuramente.
+`npm run check` executa lint, typecheck, testes e build. A consolidação da P1.2 passou com 317 testes do Vitest e os dez hashes geográficos de referência. As 46 verificações das fixtures foram repetidas separadamente no Firefox 161.0.1 headless. A lista de scripts e a execução local estão no [README.md](README.md#executar-localmente).
 
 ## 15. Implementação incremental
 
@@ -641,22 +676,20 @@ P1 não é ainda o jogo completo, mas entrega explorável. A primeira prioridade
 - Identificadores de código e nomes de arquivos preferencialmente em inglês; documentos e interface em português do Brasil. Datas e valores formatados apenas na UI.
 - Componentes React `PascalCase`, hooks `useSomething`, funções `camelCase`, tipos claros, sem `any` por conveniência. Comentários explicam decisões e invariantes, não repetem o código. Não introduzir patterns, dependências ou abstrações sem necessidade real.
 - Regras e coeficientes em arquivos de configuração tipados do motor. Não colocar números de balanceamento espalhados nos componentes. Mudanças relevantes documentadas e versionadas; save registra versão de regras e parâmetros necessários para reprodução.
-- Commits pequenos, cada um com objetivo verificável. Não alterar GDD silenciosamente. O Codex deve respeitar o marco ativo, rodar verificações e explicar mudanças; `AGENTS.md` futuro consolidará instruções operacionais.
+- Commits pequenos, cada um com objetivo verificável. `AGENTS.md` reúne as instruções de escopo, verificações, revisão e aprovação de mudanças.
 
 | Decisão | Situação |
 | --- | --- |
 | React + motor independente em TS | Aprovada pelo proprietário |
-| Canvas 2D + IndexedDB | Acordadas anteriormente no GDD |
-| Vite, Vitest, CSS Modules, monólito modular, sessão local e store externa | Propostas técnicas deste documento |
+| Canvas 2D + IndexedDB | Acordadas no GDD. Canvas entregue na P1.2 e IndexedDB previsto para P1.3 |
+| Vite, Vitest, CSS Modules, monólito modular, sessão local e store externa | Em uso na versão consolidada da P1.2 |
 | Worker dedicado | Adiado até medição; contrato de execução preparado |
-| Coordenadas axial/odd-r, pointy-top e algoritmo PRNG | Propostas a validar em P1 |
-| Calendário exato, taxa tempo real/dias, geração de água/províncias | Definir no P1 |
+| Coordenadas axial/odd-r, pointy-top, PRNG e geração de água/províncias | Implementados e validados na P1.1 |
+| Calendário exato e relação entre tempo real e dias | Definir na P1.3 |
 | Ordem econômica, unidades e fórmulas definitivas | Refinar em P2 e `BALANCING.md` |
 | Regimes, contabilidade de comércio, efeitos e penalidades | Conforme GDD e marcos respectivos; especificar antes de implementar |
-| Versões de Node/dependências e comandos exatos | Confirmar no bootstrap do repositório |
-| Aparência visual | Definir durante P1; sem framework de design obrigatório |
-
-Nenhum módulo foi implementado por este documento. Não houve acesso ao repositório nem teste de compilação. A próxima etapa é detalhar o marco P1 em `ROADMAP.md`, consolidar instruções em `AGENTS.md` e inicializar o projeto React TypeScript com a estrutura mínima.
+| Versões de Node/dependências e comandos | Registrados em `.nvmrc`, `package-lock.json` e `README.md` |
+| Aparência visual | Tema provisório aprovado na P1.2, com CSS Modules e tokens locais |
 
 ## 17. Referências técnicas para estudo
 

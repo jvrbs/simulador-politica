@@ -7,7 +7,7 @@
 }
 
 .topbar {
-  min-height: 5.25rem;
+  min-height: var(--topbar-height, 5.25rem);
   padding-block: 0.85rem;
   display: flex;
   align-items: center;

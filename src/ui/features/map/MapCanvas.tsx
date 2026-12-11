@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ComponentRef, Dispatch } from 'react'
 import type { CountryId, HexId } from '../../../engine/model/world.ts'
 import layout from '../../styles/layout.module.css'
-import { cameraSettings, crossedDragThreshold, drawingBuffer, fitCamera, panCamera, screenToWorld, zoomCamera } from './camera.ts'
+import { cameraSettings, crossedDragThreshold, drawingBuffer, fitCamera, hasViewportSize, panCamera, resizeCamera, screenToWorld, zoomCamera } from './camera.ts'
 import type { Camera, Viewport } from './camera.ts'
 import { hexIndexAtPoint } from './hexLayout.ts'
 import type { MapWorld, Point } from './hexLayout.ts'
@@ -35,10 +35,10 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
   const controls = useRef<{ zoomIn: () => void; zoomOut: () => void; reset: () => void; invalidate: () => void } | null>(null)
   const [zoomLevel, setZoomLevel] = useState(1)
   const [available, setAvailable] = useState(true)
+  const selectedIndex = selectedHexId === null ? -1 : world.tiles.findIndex((tile) => tile.id === selectedHexId)
 
   const drawVisuals = useEffectEvent((context: globalThis.CanvasRenderingContext2D, map: PoliticalMap, camera: Camera, buffer: ReturnType<typeof drawingBuffer>) => {
-    const index = selectedHexId === null ? -1 : map.cells.findIndex((cell) => cell.id === selectedHexId)
-    drawPoliticalMap(context, map, camera, buffer, index < 0 ? null : index, mode, inspectedCountryId)
+    drawPoliticalMap(context, map, camera, buffer, selectedIndex < 0 ? null : selectedIndex, mode, inspectedCountryId)
   })
   const inspectHex = useEffectEvent((index: number | null) => onInspectHex(index === null ? null : world.tiles[index].id))
 
@@ -60,15 +60,16 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
     const map = projectPoliticalMap(world)
     let viewport: Viewport | null = null
     let camera: Camera | null = null
+    let buffer: ReturnType<typeof drawingBuffer> | null = null
     let pointer: PointerDrag | null = null
     let frame: number | null = null
 
     function invalidate() {
-      if (frame !== null) return
+      if (!buffer || frame !== null) return
       frame = globalThis.requestAnimationFrame(() => {
         frame = null
-        if (!viewport || !camera) return
-        const buffer = drawingBuffer(viewport, globalThis.devicePixelRatio)
+        updateSize()
+        if (!viewport || !camera || !buffer) return
         if (canvas.width !== buffer.width) canvas.width = buffer.width
         if (canvas.height !== buffer.height) canvas.height = buffer.height
         drawVisuals(context, map, camera, buffer)
@@ -76,18 +77,40 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
       })
     }
 
-    function measure() {
+    function cancelFrame() {
+      if (frame === null) return
+      globalThis.cancelAnimationFrame(frame)
+      frame = null
+    }
+
+    function endDrag() {
+      const id = pointer?.id
+      pointer = null
+      canvas.removeAttribute('data-dragging')
+      if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id)
+    }
+
+    function updateSize() {
       const { width, height } = canvas.getBoundingClientRect()
-      if (width <= 0 || height <= 0) {
-        viewport = null
-        camera = null
-        return
+      const next = { width, height }
+      if (!hasViewportSize(next)) {
+        buffer = null
+        endDrag()
+        cancelFrame()
+        return false
       }
+      const physical = drawingBuffer(next, globalThis.devicePixelRatio)
       if (!viewport || width !== viewport.width || height !== viewport.height) {
-        viewport = { width, height }
-        camera = fitCamera(map.bounds, viewport)
-      }
-      invalidate()
+        endDrag()
+        camera = camera && viewport ? resizeCamera(camera, viewport, next, map.bounds) : fitCamera(map.bounds, next)
+        viewport = next
+      } else if (buffer?.width === physical.width && buffer.height === physical.height) return false
+      buffer = physical
+      return true
+    }
+
+    function measure() {
+      if (updateSize()) invalidate()
     }
 
     function localPoint(event: { clientX: number; clientY: number }): Point {
@@ -96,7 +119,7 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
     }
 
     function zoom(factor: number, anchor?: Point) {
-      if (!viewport || !camera) return
+      if (!viewport || !camera || !buffer) return
       const pivot = anchor ?? { x: viewport.width / 2, y: viewport.height / 2 }
       const next = zoomCamera(camera, factor, pivot, map.bounds, viewport)
       if (next === camera) return
@@ -105,26 +128,29 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
     }
 
     function pan(delta: Point) {
-      if (!viewport || !camera) return
-      camera = panCamera(camera, delta, map.bounds, viewport)
+      if (!viewport || !camera || !buffer) return
+      const next = panCamera(camera, delta, map.bounds, viewport)
+      if (next.x === camera.x && next.y === camera.y) return
+      camera = next
       invalidate()
     }
 
     function reset() {
-      if (!viewport) return
+      if (!viewport || !buffer) return
       camera = fitCamera(map.bounds, viewport)
       invalidate()
     }
 
     function wheel(event: globalThis.WheelEvent) {
-      if (!viewport || !camera || event.deltaY === 0) return
+      if (!buffer || !viewport || !camera || event.deltaY === 0 || event.ctrlKey) return
       event.preventDefault()
       const unit = event.deltaMode === 1 ? cameraSettings.wheelLineHeight : event.deltaMode === 2 ? viewport.height : 1
       zoom(Math.exp(-event.deltaY * unit * cameraSettings.wheelSensitivity), localPoint(event))
     }
 
     function pointerDown(event: globalThis.PointerEvent) {
-      if (!viewport || !camera || pointer || !event.isPrimary || event.button !== 0) return
+      measure()
+      if (!buffer || pointer || !event.isPrimary || event.button !== 0) return
       const origin = localPoint(event)
       pointer = { id: event.pointerId, origin, previous: origin, dragging: false }
       canvas.setPointerCapture(event.pointerId)
@@ -143,19 +169,17 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
     }
 
     function cancelPointer(event: globalThis.PointerEvent) {
-      if (pointer?.id !== event.pointerId) return
-      pointer = null
-      canvas.removeAttribute('data-dragging')
+      if (pointer?.id === event.pointerId) endDrag()
     }
 
     function pointerUp(event: globalThis.PointerEvent) {
+      measure()
       if (!pointer || pointer.id !== event.pointerId) return
       pointerMove(event)
       if (!pointer.dragging && viewport && camera) {
         const point = localPoint(event)
         const inside = point.x >= 0 && point.y >= 0 && point.x < viewport.width && point.y < viewport.height
         inspectHex(inside ? hexIndexAtPoint(screenToWorld(point, camera), world) : null)
-        invalidate()
       }
       cancelPointer(event)
     }
@@ -217,13 +241,12 @@ export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onMo
       canvas.removeEventListener('pointercancel', cancelPointer)
       canvas.removeEventListener('lostpointercapture', cancelPointer)
       canvas.removeEventListener('keydown', keyDown)
-      if (pointer && canvas.hasPointerCapture(pointer.id)) canvas.releasePointerCapture(pointer.id)
-      canvas.removeAttribute('data-dragging')
-      if (frame !== null) globalThis.cancelAnimationFrame(frame)
+      endDrag()
+      cancelFrame()
     }
   }, [world])
 
-  const tile = selectedHexId === null ? null : world.tiles.find((tile) => tile.id === selectedHexId)
+  const tile = world.tiles[selectedIndex]
   const zoomPercent = Math.round(100 * zoomLevel)
 
   return (

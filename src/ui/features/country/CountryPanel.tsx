@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import type { ComponentRef } from 'react'
 import type { GameSnapshot } from '../../../engine/model/game.ts'
 import type { CountryId, HexId } from '../../../engine/model/world.ts'
 import { terrainPalette } from '../map/mapMode.ts'
@@ -8,23 +10,71 @@ const landTerrains = ['field', 'forest', 'mountain', 'desert'] as const
 const number = new Intl.NumberFormat('pt-BR')
 const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 })
 
+export type CountryChoiceFeedback =
+  | { status: 'pending'; countryId: CountryId }
+  | { status: 'rejected'; countryId: CountryId; message: string }
+
 interface CountryPanelProps {
   game: GameSnapshot
   inspectedCountryId: CountryId | null
   selectedHexId: HexId | null
+  choice?: {
+    confirming: boolean
+    onRequest: () => void
+    onCancel: () => void
+    onConfirm: () => void
+  }
+  choiceFeedback?: CountryChoiceFeedback | null
 }
 
-export function CountryPanel({ game, inspectedCountryId, selectedHexId }: CountryPanelProps) {
+export function CountryPanel({ game, inspectedCountryId, selectedHexId, choice, choiceFeedback }: CountryPanelProps) {
+  const title = useRef<ComponentRef<'h2'>>(null)
   const { world } = game
   const country = inspectedCountryId === null ? undefined : world.countries[inspectedCountryId]
   const stats = inspectedCountryId === null ? undefined : game.countryTerritorialStats[inspectedCountryId]
   const capital = country && world.tiles.find((tile) => tile.id === country.capitalHexId)
   const tile = selectedHexId === null ? undefined : world.tiles.find((tile) => tile.id === selectedHexId)
   const province = tile?.provinceId ? world.provinces[tile.provinceId] : undefined
+  const { selectedPlayerCountryId } = game
+  const choiceName = choiceFeedback && world.countries[choiceFeedback.countryId]?.name
 
   return (
     <section className={`${layout.panel} ${styles.panel}`} aria-labelledby="country-panel-title">
-      <h2 id="country-panel-title">{country ? <><span className={styles.swatch} style={{ background: country.color }} aria-hidden="true" />{country.name}</> : 'Inspeção nacional'}</h2>
+      <h2 id="country-panel-title" ref={title} tabIndex={-1}>{country ? <><span className={styles.swatch} style={{ background: country.color }} aria-hidden="true" />{country.name}</> : 'Inspeção nacional'}</h2>
+      {country && selectedPlayerCountryId !== null && (
+        <p className={styles.countryRole}>
+          {country.id === selectedPlayerCountryId ? 'Minha nação · Escolha definitiva nesta partida' : 'Nação estrangeira'}
+        </p>
+      )}
+      {choiceFeedback?.status === 'pending' && <p className={styles.choiceText} role="status">Confirmando {choiceName}…</p>}
+      {choiceFeedback?.status === 'rejected' && (
+        <p className={styles.choiceText} role="alert">{choiceName && `${choiceName} · `}{choiceFeedback.message}</p>
+      )}
+      {country && selectedPlayerCountryId === null && choice && (
+        <div className={styles.choice}>
+          {choice.confirming && (
+            <p id="country-choice-warning">
+              Escolher <strong>{country.name}</strong>? A escolha é definitiva nesta partida.
+            </p>
+          )}
+          <div className={styles.choiceActions}>
+            <button
+              type="button"
+              className={choice.confirming ? layout.secondary : layout.primary}
+              onClick={choice.confirming ? choice.onCancel : choice.onRequest}
+            >{choice.confirming ? 'Cancelar' : `Jogar com ${country.name}`}</button>
+            {choice.confirming && (
+              <button type="button" className={layout.primary} aria-describedby="country-choice-warning" onClick={() => {
+                // A confirmação remove os botões. O título do painel é um destino estável.
+                title.current?.focus({ preventScroll: true })
+                choice.onConfirm()
+              }}>
+                Confirmar escolha
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {country && stats ? (
         <>
           <p className={styles.caption}>Características geográficas</p>

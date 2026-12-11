@@ -1,8 +1,12 @@
+import { useEffect, useRef, useState } from 'react'
 import type { GameSession } from '../../application/session/gameSession.ts'
+import type { CountryId } from '../../engine/model/world.ts'
+import type { CountryChoiceFeedback } from '../features/country/CountryPanel.tsx'
 import { AppHeader } from '../components/AppHeader.tsx'
 import { useGameSessionSnapshot } from '../hooks/useGameSessionSnapshot.ts'
 import layout from '../styles/layout.module.css'
 import { WorldScreen } from './WorldScreen.tsx'
+import styles from './WorldScreen.module.css'
 
 interface GameShellProps {
   session: GameSession
@@ -12,23 +16,64 @@ interface GameShellProps {
 export function GameShell({ session, onExit }: GameShellProps) {
   const snapshot = useGameSessionSnapshot(session)
   const { game } = snapshot
+  const pending = useRef<{ session: GameSession } | null>(null)
+  const [feedback, setFeedback] = useState<(CountryChoiceFeedback & { session: GameSession }) | null>(null)
+
+  useEffect(() => () => {
+    if (pending.current?.session === session) pending.current = null
+  }, [session])
+
+  async function chooseCountry(countryId: CountryId) {
+    const current = session.getSnapshot()
+    if (pending.current?.session === session || current.status !== 'ready'
+      || current.game.selectedPlayerCountryId !== null) return
+
+    // A referência bloqueia outro clique mesmo antes de o React renderizar o estado pendente.
+    const request = { session }
+    pending.current = request
+    setFeedback({ session, status: 'pending', countryId })
+
+    function canPublish() {
+      return pending.current === request && session.getSnapshot().status === 'ready'
+    }
+
+    try {
+      const result = await session.dispatch({ type: 'choose-country', countryId })
+      if (canPublish()) {
+        setFeedback(result.ok ? null : { session, status: 'rejected', countryId, message: result.message })
+      }
+    } catch {
+      // A sessão em falha já informa que a tela mostra o último snapshot confirmado.
+      if (canPublish()) {
+        setFeedback({ session, status: 'rejected', countryId, message: 'Não foi possível confirmar a escolha.' })
+      }
+    } finally {
+      if (pending.current === request) pending.current = null
+    }
+  }
 
   return (
-    <div className={layout.page}>
+    <div className={`${layout.page} ${styles.gamePage}`}>
       <AppHeader>
         {game && <div className={layout.seedBadge}>Seed <code className={layout.seedValue}>{game.seed}</code></div>}
         <button className={layout.secondary} type="button" onClick={onExit} aria-describedby="save-warning">
           <span aria-hidden="true">←</span> Voltar ao menu
         </button>
       </AppHeader>
-      <main className={layout.content}>
+      <main className={`${layout.content} ${styles.gameContent}`}>
         {snapshot.status === 'failed' && (
           <div className={layout.alert} role="alert">
             <strong>{snapshot.message}</strong>
             <p>Os dados abaixo são do último snapshot confirmado. Volte ao menu para iniciar outra partida.</p>
           </div>
         )}
-        {game ? <WorldScreen game={game} /> : <h1 tabIndex={-1}>Partida encerrada</h1>}
+        {game ? (
+          <WorldScreen
+            game={game}
+            onChooseCountry={snapshot.status === 'ready' ? chooseCountry : undefined}
+            choiceFeedback={snapshot.status === 'ready' && feedback?.session === session ? feedback : null}
+          />
+        ) : <h1 tabIndex={-1}>Partida encerrada</h1>}
         <p className={layout.saveWarning} id="save-warning">
           Salvamento ainda indisponível. Voltar ao menu encerra esta partida.
         </p>

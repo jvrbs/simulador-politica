@@ -30,6 +30,10 @@ export function screenToWorld(point: Point, camera: Camera): Point {
   return { x: (point.x - camera.x) / camera.zoom, y: (point.y - camera.y) / camera.zoom }
 }
 
+export function hasViewportSize({ width, height }: Viewport): boolean {
+  return Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0
+}
+
 export function fitCamera(bounds: Bounds, viewport: Viewport): Camera {
   const { width, height } = viewport
   const padding = Math.min(cameraSettings.fitPadding, width / 8, height / 8)
@@ -64,6 +68,20 @@ function constrain(camera: Camera, bounds: Bounds, viewport: Viewport): Camera {
     y: constrainAxis(camera.y, viewport.height, bounds.minY * zoom, bounds.maxY * zoom, inset),
     zoom,
   }
+}
+
+export function resizeCamera(camera: Camera, previous: Viewport, next: Viewport, bounds: Bounds): Camera {
+  if (!hasViewportSize(previous) || !hasViewportSize(next)
+    || (previous.width === next.width && previous.height === next.height)) return camera
+
+  const oldFit = fitCamera(bounds, previous)
+  const newFit = fitCamera(bounds, next)
+  if (camera.x === oldFit.x && camera.y === oldFit.y && camera.zoom === oldFit.zoom) return newFit
+
+  const center = screenToWorld({ x: previous.width / 2, y: previous.height / 2 }, camera)
+  const relativeZoom = clamp(camera.zoom / oldFit.zoom, 1, cameraSettings.maxZoom)
+  const zoom = newFit.zoom * relativeZoom
+  return constrain({ x: next.width / 2 - center.x * zoom, y: next.height / 2 - center.y * zoom, zoom }, bounds, next)
 }
 
 export function panCamera(camera: Camera, delta: Point, bounds: Bounds, viewport: Viewport): Camera {

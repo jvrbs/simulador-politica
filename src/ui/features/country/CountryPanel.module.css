@@ -22,6 +22,43 @@
   font-size: 0.8rem;
 }
 
+.countryRole,
+.choiceText,
+.choice p {
+  margin: 0.65rem 0;
+  font-size: 0.85rem;
+}
+
+.countryRole,
+.ownCountry {
+  color: var(--accent-bright);
+}
+
+.choiceText[role='alert'] {
+  color: var(--error-text);
+}
+
+.choice {
+  margin-block: 0.8rem 1rem;
+}
+
+.choiceActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choiceActions button {
+  min-height: 2.4rem;
+  padding-inline: 0.7rem;
+  font-size: 0.85rem;
+}
+
+.ownCountry {
+  display: block;
+  font-size: 0.72rem;
+}
+
 .swatch {
   display: inline-block;
   flex: none;

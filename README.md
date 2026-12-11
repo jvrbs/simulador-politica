@@ -1,13 +1,13 @@
 # Simulador de Nações
 
-**Um sandbox de estratégia política e simulação nacional, em um mundo fictício que evolui independentemente do jogador.**
+**Um jogo em desenvolvimento de estratégia política e simulação nacional em um mundo fictício.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0 e P1.1 foram concluídos e aprovados. P1.2 é o marco ativo. O navegador permite criar uma partida com seed manual ou aleatória, alternar mapas político, de terrenos e de províncias e inspecionar países pelo mapa ou pela lista.
+> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0, P1.1 e P1.2 foram concluídos e aprovados. A versão atual gera partidas com seed manual ou aleatória, permite explorar o mapa em três modos, inspecionar países e confirmar uma nação definitiva para a partida. P1.3 é o próximo marco e ainda não começou.
 
 ## Sobre o jogo
 
-Em Simulador de Nações, você não é o país: é o líder de um partido político. Dispute eleições, conquiste cargos nacionais, administre o governo ou participe da oposição. Enquanto isso, outros países e governantes tomam suas próprias decisões em um mundo gerado proceduralmente.
+Na experiência planejada, o jogador liderará um partido político, disputará eleições, ocupará cargos nacionais e poderá governar ou participar da oposição. Outros países e governantes tomarão suas próprias decisões no mundo procedural.
 
 Não existe uma condição universal de vitória. Cada partida permite construir um legado diferente, seja pelo desenvolvimento econômico, pela qualidade de vida, pela estabilidade política ou pelo fortalecimento das capacidades nacionais.
 
@@ -42,7 +42,7 @@ Diplomacia formal, tratados comerciais, sanções, alianças, exigências diplom
 | Vite | Desenvolvimento local e build estático |
 | Canvas 2D | Renderização e interação com o mapa hexagonal |
 | CSS Modules | Estilização de componentes |
-| IndexedDB | Persistência local de partidas |
+| IndexedDB | Persistência local de partidas, planejada para P1.3 |
 | Vitest | Testes automatizados |
 | ESLint | Qualidade e padrões de código |
 | Web Workers | Isolamento do motor, somente se medições justificarem |
@@ -70,6 +70,7 @@ A execução é local na thread principal. Um adaptador com Web Worker poderá s
 ```text
 .
 ├── index.html
+├── public/favicon.svg           # ícone local
 ├── package.json e package-lock.json
 ├── .nvmrc e .gitignore
 ├── eslint.config.js, vite.config.ts e vitest.config.ts
@@ -102,7 +103,7 @@ A execução é local na thread principal. Um adaptador com Web Worker poderá s
 └── tests/
     ├── engine/                   # fixtures, regressões e benchmark headless
     ├── integration/             # sessão, adaptador local e fluxo das telas
-    ├── ui/                      # geometria, modos, inspeção, renderer e componentes TSX
+    ├── ui/                      # geometria, componentes e fixtures de navegador
     └── infrastructure.test.ts
 ```
 
@@ -142,9 +143,11 @@ npm run dev
 
 Abra o endereço local informado pelo Vite no terminal. Selecione **Nova partida**, escolha uma seed aleatória ou digite `0` no modo manual e clique em **Gerar mundo**. O mapa político abre enquadrado com fronteiras e capitais. Use a roda ou os botões para ampliar; arraste ou use as setas com foco no mapa para mover a câmera. **Enquadrar** restaura a vista completa.
 
-Alterne **Político**, **Terrenos** e **Províncias** sem perder câmera, zoom ou inspeção. Clique em terra para destacar todo o país e consultar seu painel, incluindo a província do hexágono. No mar, a inspeção nacional é limpa; fora da grade, ambos os destaques são limpos. A lista de países abaixo do mapa oferece a mesma inspeção com Tab e Enter/Espaço e limpa o destaque hexagonal. O painel mostra área, províncias, composição territorial, capital e potencial natural mensal de alimentos/materiais. Potencial não é produção efetiva. Terras sem província aparecem cinzentas e hachuradas no modo provincial. A interface ainda não oferece a escolha definitiva da nação.
+Alterne **Político**, **Terrenos** e **Províncias** sem perder câmera, zoom ou inspeção. Clique em terra para destacar todo o país e consultar seu painel, incluindo a província do hexágono. No mar, a inspeção nacional é limpa. Fora da grade, ambos os destaques são limpos. A lista de países abaixo do mapa oferece a mesma inspeção com Tab e Enter/Espaço e limpa o destaque hexagonal. O painel mostra área, províncias, composição territorial, capital e potencial natural mensal de alimentos/materiais. Potencial não é produção efetiva. Terras sem província aparecem cinzentas e hachuradas no modo provincial.
 
-Voltar ao menu encerra a partida; uma nova partida começa sem inspeção, no modo político e com a câmera enquadrada. Resize real também reenquadra o mapa; seu refinamento fica em P1.2-07. O salvamento entra em P1.3. Para conferir a build, execute `npm run build` e depois `npm run preview`.
+Para escolher sua nação, inspecione um país, clique em **Jogar com [país]** e confirme no painel. A escolha é definitiva nesta partida. O cabeçalho e a lista identificam sua nação enquanto você continua inspecionando outros países.
+
+Voltar ao menu encerra a partida. Uma nova partida começa sem nação escolhida e sem inspeção, no modo político e com a câmera enquadrada. Ao redimensionar, o mapa preserva a região observada e o zoom relativo dentro dos limites da câmera. Uma área temporariamente oculta retoma a última vista válida. **Enquadrar** volta à vista completa. O salvamento entra em P1.3. Para conferir a build, execute `npm run build` e depois `npm run preview`.
 
 | Comando | O que executa |
 | --- | --- |
@@ -179,11 +182,11 @@ node --input-type=module -e 'import { generateGeographicWorld } from "./src/engi
 
 Na retomada em Windows x64 (build 22631), Git `2.55.0.windows.5`, foram encontrados Node.js `24.18.0` e npm `12.2.1`. `npm ci` reproduziu as dependências do lockfile, e a validação inicial passou com os 264 testes anteriores e os dez hashes geográficos. São versões diferentes das referências do bootstrap acima; `.nvmrc`, manifesto e lockfile foram preservados. Não houve atualização de dependências ou alteração global. No PowerShell, `npm.cmd` permite chamar o npm sem mudar a política de execução de scripts.
 
-### Verificação da inspeção nacional
+### Verificação do mapa e da sessão
 
-P1.2-05 passou em `npm run check` com 299 testes (264 anteriores e 35 novos), `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. Os dez hashes geográficos foram preservados. Com o Vite ativo, abra `http://127.0.0.1:5173/tests/ui/mapInteractions.browser.html` para executar mais 21 verificações com React e Canvas reais. A página apresenta `passed: 21` ou o diagnóstico da falha; não exige colar código no console nem instalar dependências. Esse teste separado inclui a preservação da câmera em rerenders, inspeção e reinicialização em nova geografia. A captura de ponteiro é simulada somente na fixture; os gestos reais também foram conferidos manualmente.
+A consolidação da P1.2 passou em `npm run check` com 317 testes e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. Com o Vite ativo, abra `http://127.0.0.1:5173/tests/ui/mapInteractions.browser.html` para executar 21 verificações de mapa, 16 de escolha e nove de resize e ciclo de vida com React e Canvas reais. As 46 passaram novamente no Firefox 161.0.1 headless. As fixtures de mapa e resize simulam a captura de ponteiro. Os gestos nativos foram conferidos separadamente na aplicação.
 
-No Edge, foram conferidos os três modos nas seeds `0`, `32` e `64`, lista/teclado, zoom, câmera, arraste, resize e reinício de partida. Arraélia (seed `0`) apresentou os valores de referência, a ilha `hex:80` de Servaora (seed `32`) manteve o proprietário e a indicação de ausência de província, e Velleana (seed `4`) exibiu zero unidades potenciais de materiais. O console não apresentou erro de execução da aplicação; uma nova janela registrou `404` para `favicon.ico`, arquivo já ausente no commit de referência. Essa pendência preexistente permanece fora desta entrega. O refinamento de resize, acessibilidade ampla, testes em outros navegadores e medição formal de memória ficam para a revisão e tarefas responsáveis.
+No Edge, foram conferidos os três modos nas seeds `0`, `32` e `64`, lista/teclado, zoom, câmera, arraste, resize e reinício de partida. Arraélia (seed `0`) apresentou os valores de referência, a ilha `hex:80` de Servaora (seed `32`) manteve o proprietário e a indicação de ausência de província, e Velleana (seed `4`) exibiu zero unidades potenciais de materiais. O console não apresentou erro de execução da aplicação; uma nova janela registrou `404` para `favicon.ico`, arquivo já ausente no commit de referência. A P1.2-07 acrescentou um favicon SVG local e confirmou HTTP 200 no Firefox. As cinco resoluções de janela e os DPRs 1, 1,25, 1,5 e 2 passaram. A validação abrangeu o fluxo por teclado, contraste de pares de cores e 20 ciclos instrumentados de abertura e descarte. Medições, metodologia e limites do ensaio estão em [ARCHITECTURE.md](ARCHITECTURE.md#131-medição-do-mapa-em-p12-07).
 
 ### Parser TypeScript do ESLint
 
@@ -199,8 +202,8 @@ A persistência via IndexedDB será implementada em P1.3. Os saves ficarão asso
 | --- | --- | --- |
 | P1.0 | Bootstrap React + TypeScript e verificações | Concluído |
 | P1.1 | Geração procedural e testes de invariantes | Concluído |
-| P1.2 | Mapa interativo e seleção do país | Em implementação · três modos, câmera e inspeção nacional por mapa/lista; escolha definitiva pendente |
-| P1.3 | Relógio e persistência | Pendente |
+| P1.2 | Mapa interativo e seleção do país | Concluído e aprovado |
+| P1.3 | Relógio e persistência | Próximo marco, ainda não iniciado |
 | P2 | Economia, população e mundo autônomo | Pendente |
 | P3 | Primeiro ciclo eleitoral e governamental jogável | Pendente |
 | M1 | Parlamento, regimes, coalizões, ministérios e oposição | Pendente |

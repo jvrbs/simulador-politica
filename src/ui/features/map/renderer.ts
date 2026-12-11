@@ -13,9 +13,9 @@ export type MapDrawingContext = Pick<globalThis.CanvasRenderingContext2D,
 export const edgeStyles = {
   grid: { color: 'rgba(16, 23, 30, 0.36)', width: 0.65 },
   outline: { color: '#486175', width: 0.9 },
-  coast: { color: '#142737', width: 1 },
-  border: { color: '#10171E', width: 1.65 },
-  province: { color: '#344351', width: 1 },
+  coast: { color: '#91AFC2', width: 1 },
+  border: { color: '#10171E', width: 2 },
+  province: { color: '#1A242D', width: 1.25 },
 } as const
 
 const edgeOrder = ['grid', 'province', 'outline', 'coast', 'border'] as const
@@ -51,8 +51,8 @@ export function drawPoliticalMap(
         context.moveTo(center.x + offset, center.y - 2)
         context.lineTo(center.x + offset - 4, center.y + 2)
       }
-      context.strokeStyle = 'rgba(235, 238, 241, 0.65)'
-      context.lineWidth = 0.8 / zoom
+      context.strokeStyle = '#EEE8DC'
+      context.lineWidth = 0.9 / zoom
       context.stroke()
       context.restore()
     }
@@ -95,7 +95,7 @@ export function drawPoliticalMap(
     context.fillStyle = '#10171E'
     context.fill()
     context.strokeStyle = '#EEE8DC'
-    context.lineWidth = 1.15 / zoom
+    context.lineWidth = 1.4 / zoom
     context.stroke()
     context.beginPath()
     context.arc(capital.x, capital.y, 1.65 / zoom, 0, 2 * Math.PI)

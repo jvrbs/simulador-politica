@@ -7,7 +7,7 @@
   --surface: #1b252e;
   --surface-raised: #25323e;
   --border: #354551;
-  --border-strong: #596b78;
+  --border-strong: #718392;
   --text: #eee8dc;
   --text-muted: #b6c0c8;
   --accent: #c5a773;
@@ -57,5 +57,7 @@ h1:focus {
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  color: var(--text-muted);
+  background: var(--background);
+  border-color: var(--border-strong);
 }

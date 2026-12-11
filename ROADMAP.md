@@ -4,10 +4,10 @@
 | --- | --- |
 | Versão | 0.1.0 |
 | Data | 2026-12-08 |
-| Estado | Em implementação |
+| Estado | P1.2 concluída e aprovada pelo proprietário |
 | Referências | `GDD.md` v0.1.0; `ARCHITECTURE.md` v0.1.0 |
 | Plataforma | Navegador local; React + TypeScript; single-player |
-| Marco ativo | P1.2 — Interface e mapa interativo |
+| Próximo marco | P1.3 — Tempo e persistência, ainda não iniciado |
 
 ## 1. Objetivo e regras de execução
 
@@ -31,8 +31,8 @@ O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das
 | --- | --- | --- | --- |
 | P1.0 | Repositório disponível | Aplicação React local e verificações funcionando | Concluído |
 | P1.1 | P1.0 | Mundo procedural reproduzível e validado | Concluído |
-| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Em implementação |
-| P1.3 | P1.2 | Relógio e persistência local | Pendente |
+| P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Concluído e aprovado pelo proprietário |
+| P1.3 | P1.2 | Relógio e persistência local | Próximo marco, ainda não iniciado |
 | P2 | P1.3 | Simulação nacional autônoma por vários anos | Pendente |
 | P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Pendente |
 | M1 | P3 | Política institucional e cargos nacionais | Pendente |
@@ -110,9 +110,9 @@ Os quatro lotes totalizaram 400 mundos válidos e reproduzíveis. Os tempos e re
 | P1.2-02 | Implementar `EnginePort`, adaptador local, `GameSession` e store externa | 01 | Concluída e aprovada pelo proprietário |
 | P1.2-03 | Criar `MainMenu`, `NewGame`, `GameShell` e `WorldScreen` | 02 | Concluída tecnicamente e aprovada pelo proprietário |
 | P1.2-04 | Implementar geometria de tela, renderer Canvas 2D, câmera e hit test | 01, 03 | Concluída tecnicamente e aprovada pelo proprietário |
-| P1.2-05 | Criar modos do `MapCanvas`, `MapModeSelector`, `CountryPanel` e alternativa de inspeção por lista | 04 | Concluída tecnicamente, pendente de revisão do proprietário |
-| P1.2-06 | Separar inspeção visual de escolha persistente da nação do jogador | 05 | Clicar em país alheio não troca o país controlado |
-| P1.2-07 | Ajustar resize, densidade de pixels, contraste e liberação de listeners | 04–06 | Sem vazamento observado em troca de sessão; mapa legível |
+| P1.2-05 | Criar modos do `MapCanvas`, `MapModeSelector`, `CountryPanel` e alternativa de inspeção por lista | 04 | Concluída tecnicamente e aprovada pelo proprietário |
+| P1.2-06 | Separar inspeção visual de escolha persistente da nação do jogador | 05 | Concluída tecnicamente e aprovada pelo proprietário |
+| P1.2-07 | Ajustar resize, densidade de pixels, contraste e liberação de listeners | 04–06 | Concluída tecnicamente e aprovada pelo proprietário. Resize e hit test verificados, com liberação dos recursos observados em 20 ciclos instrumentados |
 
 Não criar um componente DOM para cada hexágono. Canvas desenha o mapa; React compõe painéis e controles. A store deve manter referência estável de snapshot até publicação real. O motor não importa componentes React nem APIs do navegador.
 
@@ -124,25 +124,46 @@ P1.2-03 passou em `npm run check` e `npm run typecheck:engine`, com 241 testes, 
 
 P1.2-04 passou em `npm run check` e `npm run typecheck:engine`, com 264 testes, incluindo os 241 anteriores, e os dez hashes geográficos. No Firefox com StrictMode, as seeds `0` e `32` apresentaram mapa enquadrado, cores nacionais e oito capitais nas posições esperadas. Foram conferidos zoom por roda e botões, arraste sem seleção, navegação pelas setas, reenquadramento, cliques em terra e mar, redimensionamento, densidade de pixels 2 e liberação dos recursos ao voltar ao menu.
 
-P1.2-05 passou em `npm run check`, `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`, com 299 testes (264 anteriores e 35 novos) e os dez hashes geográficos preservados. Na retomada foram usados Windows x64 (build 22631), Git `2.55.0.windows.5`, Node `24.18.0` e npm `12.2.1`; as versões diferem das referências do bootstrap. `npm ci` reproduziu o lockfile sem alterar manifesto, dependências ou configurações globais. A aprovação da P1.2-04 foi registrada conforme declaração do proprietário; a P1.2-05 ainda aguarda revisão.
+P1.2-05 passou em `npm run check`, `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`, com 299 testes (264 anteriores e 35 novos) e os dez hashes geográficos preservados. Na retomada foram usados Windows x64 (build 22631), Git `2.55.0.windows.5`, Node `24.18.0` e npm `12.2.1`; as versões diferem das referências do bootstrap. `npm ci` reproduziu o lockfile sem alterar manifesto, dependências ou configurações globais. O proprietário aprovou a P1.2-05 após a retomada no computador principal.
 
-No Edge com StrictMode, as seeds `0`, `32` e `64` foram exploradas nos três modos. Foram conferidos zoom por botões e roda, arraste sem troca de inspeção, setas na câmera, lista com Tab/Enter/Espaço, fronteiras e capitais, província real, terras sem província, mar, clique fora da grade e retorno ao menu/recriação. A troca de modo preservou a câmera ampliada a 156%, o deslocamento e o hexágono inspecionado. A seleção por lista limpou o hexágono anterior. O painel de Arraélia (seed `0`) apresentou área 89, seis províncias, terrenos 38/4/41/6 e potenciais 380/524; Velleana (seed `4`) apresentou materiais zero. A ilha `hex:80` de Servaora (seed `32`) destacou o país proprietário e indicou terra sem província. A janela foi conferida maximizada em 1920 × 1032 e restaurada em 754 × 938; lista e painel se reorganizaram sem impedir a inspeção. Resize real ainda reenquadra o mapa, conforme o comportamento anterior; seu refinamento permanece na P1.2-07.
+No Edge com StrictMode, as seeds `0`, `32` e `64` foram exploradas nos três modos. Foram conferidos zoom por botões e roda, arraste sem troca de inspeção, setas na câmera, lista com Tab/Enter/Espaço, fronteiras e capitais, província real, terras sem província, mar, clique fora da grade e retorno ao menu/recriação. A troca de modo preservou a câmera ampliada a 156%, o deslocamento e o hexágono inspecionado. A seleção por lista limpou o hexágono anterior. O painel de Arraélia (seed `0`) apresentou área 89, seis províncias, terrenos 38/4/41/6 e potenciais 380/524. Velleana (seed `4`) apresentou materiais zero. A ilha `hex:80` de Servaora (seed `32`) destacou o país proprietário e indicou terra sem província. A janela foi conferida maximizada em 1920 × 1032 e restaurada em 754 × 938. Lista e painel se reorganizaram sem impedir a inspeção. Na P1.2-05, o resize ainda reenquadrava o mapa. A P1.2-07 passou a preservar a região observada.
 
-A página `tests/ui/mapInteractions.browser.html` passou em mais 21 verificações automatizadas com React/Canvas reais: identidade do Canvas e câmera em rerenders, callbacks atuais, cliques/arraste, mapa/lista, ilha, reinicialização inclusive ao recriar a seed original e preservação de snapshot/revisão/RNG/nação autoritativa. A captura nativa é simulada apenas na fixture desse teste; o gesto real foi verificado manualmente. O teste é executado separadamente do Vitest, sem dependências adicionais. Não houve erro de execução da aplicação observado no console; a nova janela registrou um `404` de `favicon.ico`, já ausente no commit de referência. Não foram feitos testes em outros navegadores nesta máquina, auditoria completa de acessibilidade ou medição formal de vazamento de memória. A interface não oferece escolha definitiva da nação e não envia `choose-country`.
+A P1.2-05 acrescentou à página `tests/ui/mapInteractions.browser.html` 21 verificações de identidade do Canvas, câmera, callbacks, cliques, arraste, inspeção, recriação e preservação do estado autoritativo. A fixture usa React e Canvas reais e simula a captura do ponteiro. O gesto nativo foi verificado separadamente na aplicação. Naquele roteiro, o console registrou um `404` de `favicon.ico`. O favicon SVG entrou na P1.2-07.
 
-Capturas reais e relatórios foram mantidos fora do repositório, na pasta temporária `simulador-p1.2-05`: `seed-0-politico.png`, `seed-0-terrenos.png`, `seed-0-provincias.png`, `seed-32-provincias.png`, `seed-64-sem-provincia.png`, `seed-64-janela-menor.png`, `console-sem-erros.png`, `browser-checks.txt` e `seed-4-materiais-zero.txt`. São evidências da sessão, sem garantia de retenção após limpeza do diretório temporário. P1.2-06 não foi iniciada.
+Capturas reais e relatórios foram mantidos fora do repositório, na pasta temporária `simulador-p1.2-05`: `seed-0-politico.png`, `seed-0-terrenos.png`, `seed-0-provincias.png`, `seed-32-provincias.png`, `seed-64-sem-provincia.png`, `seed-64-janela-menor.png`, `console-sem-erros.png`, `browser-checks.txt` e `seed-4-materiais-zero.txt`. São evidências da sessão, sem garantia de retenção após limpeza do diretório temporário.
+
+P1.2-06 passou em `npm run check`, `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`, com 304 testes e os dez hashes geográficos preservados. No Firefox com StrictMode, a seed `0` permitiu cancelar e confirmar Arraélia pelo teclado, inspecionar Celseena pelo mapa e outro país pela lista, alternar modos e voltar ao menu sem mudar a nação escolhida. Uma nova partida começou sem escolha. As 21 verificações anteriores de mapa e as 16 novas de escolha passaram na fixture de navegador, incluindo duplicidade, revisão única, preservação do PRNG e da câmera, rejeição, falha após execução e descarte com operação pendente. O proprietário aprovou a tarefa.
+
+P1.2-07 passou nas mesmas verificações com 317 testes, incluindo os 304 anteriores e os dez hashes geográficos. No Firefox, houve 46 verificações da fixture (21 de mapa, 16 de escolha e nove de resize e ciclo de vida) e um roteiro na aplicação real com seeds `0`, `32`, `64` e `4`, cinco resoluções e quatro DPRs. O favicon local retornou HTTP 200 e o roteiro terminou sem erros de execução no console. A consolidação repetiu as 46 verificações com sucesso no Firefox 161.0.1 headless. Os resultados de desempenho e os 20 ciclos instrumentados de criação e descarte estão em [ARCHITECTURE.md](ARCHITECTURE.md#131-medição-do-mapa-em-p12-07).
 
 ### Aceitação do marco
 
-- [ ] Gerar mundo via UI, navegar no mapa, alternar camadas e inspecionar países.
-- [ ] Escolher nação através de comando persistente; dados do painel correspondem ao estado autoritativo.
-- [ ] Clique, zoom, pan e redimensionamento preservam seleção correta; teste de hit test em diferentes escalas.
-- [ ] Encerrar e recriar uma sessão não mantém listeners antigos ou dois motores ativos.
-- [ ] Interface não modifica o estado interno do engine diretamente.
+| Critério | Resultado técnico | Evidência |
+| --- | --- | --- |
+| Criação do mundo pela interface | Atendido | Fluxo com seed manual ou aleatória validado na P1.2-03 e criação das quatro seeds do roteiro final. |
+| Navegação e exploração | Atendido | Zoom por botão e roda, arraste, setas no Canvas e retorno ao enquadramento. |
+| Alternância de camadas | Atendido | Modos político, terrenos e províncias com câmera e inspeção preservadas. |
+| Inspeção nacional | Atendido | Mapa e lista por teclado, ilha de Servaora e potencial de materiais zero em Velleana. |
+| Escolha autoritativa | Atendido | Cancelamento, confirmação única de Arraélia, revisão 0 → 1 e inspeção posterior de Celseena. |
+| Painel correspondente ao snapshot | Atendido | Identidade, terreno, província e potenciais derivados da geografia da sessão. |
+| Hit test | Atendido | Terra, mar e exterior; hit após zoom, pan, resize e quatro DPRs. |
+| Preservação da câmera | Atendido | Resize real de 1440 × 900 para 1024 × 768 com o mesmo centro observado e 156% de zoom. Limites de pan têm prioridade quando necessário. |
+| Encerramento e recriação | Atendido | Vinte ciclos com saldo zero de recursos instrumentados ao fim de cada partida. A fixture também exercitou descarte com comando pendente. |
+| Isolamento do estado interno | Atendido | Câmera, resize e inspeção mantiveram snapshot, revisão e PRNG. Uma nova partida começou sem país escolhido. |
+
+### Débitos de validação
+
+- Ampliar a auditoria de acessibilidade com tecnologias assistivas e configurações de contraste.
+- Testar a versão consolidada em outros navegadores e verificar a mudança de DPR entre monitores físicos.
+- Medir heap e apresentação real de frames quando uma investigação de memória ou fluidez exigir esses dados.
+
+São verificações complementares e o proprietário aprovou o encerramento do marco.
 
 **Aprendizado React:** props, callbacks, `useState`, renderização condicional, `map()` e keys; `useRef` e `useEffect` para Canvas e limpeza; `useSyncExternalStore` para estado externo. Comparar formulário em edição (estado local) com comando aceito pelo motor (estado de domínio).
 
 ## 6. P1.3 — Tempo e persistência
+
+**Estado atual.** Próximo marco, ainda não iniciado.
 
 **Objetivo:** fechar a fundação técnica com calendário, controle de tempo e salvamento real.
 

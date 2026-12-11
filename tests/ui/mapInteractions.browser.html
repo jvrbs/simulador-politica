@@ -4,18 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:," />
-    <title>Verificação P1.2-05</title>
+    <title>Verificações do mapa e da sessão</title>
     <style>
       body { padding: 2rem; background: #10171e; color: #eee8dc; font-family: system-ui, sans-serif; }
       pre { white-space: pre-wrap; }
     </style>
   </head>
   <body>
-    <h1>Verificação P1.2-05</h1>
+    <h1>Verificações do mapa e da sessão</h1>
     <pre id="result" role="status">Executando verificações no React e Canvas reais…</pre>
+    <pre id="country-choice-result" role="status">Aguardando verificações da escolha de nação…</pre>
+    <pre id="map-resize-result" role="status">Aguardando verificações de resize…</pre>
     <script type="module">
       import '../../src/ui/styles/global.css'
       import { runMapInteractionChecks } from './mapInteractions.browser.tsx'
+      import { runCountryChoiceChecks } from './countryChoice.browser.tsx'
+      import { runMapResizeChecks } from './mapResize.browser.tsx'
 
       const output = document.querySelector('#result')
       try {
@@ -23,6 +27,20 @@
         output.textContent = JSON.stringify(result, null, 2)
       } catch (error) {
         output.textContent = `FALHA: ${error instanceof Error ? error.stack : String(error)}`
+      }
+
+      const countryChoice = document.querySelector('#country-choice-result')
+      try {
+        countryChoice.textContent = JSON.stringify(await runCountryChoiceChecks(), null, 2)
+      } catch (error) {
+        countryChoice.textContent = `FALHA: ${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`
+      }
+
+      const mapResize = document.querySelector('#map-resize-result')
+      try {
+        mapResize.textContent = JSON.stringify(await runMapResizeChecks(), null, 2)
+      } catch (error) {
+        mapResize.textContent = `FALHA: ${error instanceof Error ? `${error.message}\n${error.stack}` : String(error)}`
       }
     </script>
   </body>

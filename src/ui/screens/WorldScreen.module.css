@@ -48,3 +48,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.gamePage {
+  --page-width: 88rem;
+  --topbar-height: 4.25rem;
+}
+
+.gameContent {
+  padding-top: clamp(1rem, 2.8vh, 2rem);
+}
