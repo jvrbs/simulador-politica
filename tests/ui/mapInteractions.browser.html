@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Verificação P1.2-05</title>
+    <style>
+      body { padding: 2rem; background: #10171e; color: #eee8dc; font-family: system-ui, sans-serif; }
+      pre { white-space: pre-wrap; }
+    </style>
+  </head>
+  <body>
+    <h1>Verificação P1.2-05</h1>
+    <pre id="result" role="status">Executando verificações no React e Canvas reais…</pre>
+    <script type="module">
+      import '../../src/ui/styles/global.css'
+      import { runMapInteractionChecks } from './mapInteractions.browser.tsx'
+
+      const output = document.querySelector('#result')
+      try {
+        const result = await runMapInteractionChecks()
+        output.textContent = JSON.stringify(result, null, 2)
+      } catch (error) {
+        output.textContent = `FALHA: ${error instanceof Error ? error.stack : String(error)}`
+      }
+    </script>
+  </body>
+</html>

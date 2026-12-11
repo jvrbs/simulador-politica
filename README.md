@@ -3,7 +3,7 @@
 **Um sandbox de estratégia política e simulação nacional, em um mundo fictício que evolui independentemente do jogador.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0 e P1.1 foram concluídos e aprovados. P1.2 é o marco ativo. O navegador permite criar uma partida com seed manual ou aleatória e explorar o mapa político gerado.
+> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0 e P1.1 foram concluídos e aprovados. P1.2 é o marco ativo. O navegador permite criar uma partida com seed manual ou aleatória, alternar mapas político, de terrenos e de províncias e inspecionar países pelo mapa ou pela lista.
 
 ## Sobre o jogo
 
@@ -56,7 +56,7 @@ O projeto adota um monólito modular. O motor em TypeScript encapsula o estado a
 flowchart TD
     UI[React e controlador de navegação] --> SESSION[GameSession]
     UI --> LOCAL[Adaptador local]
-    UI --> MAP[Mapa político em Canvas 2D]
+    UI --> MAP[Mapa em Canvas 2D e inspeção nacional]
     SESSION --> STORE[Store de leitura]
     SESSION --> PORT[EnginePort]
     LOCAL -. implementa .-> PORT
@@ -94,14 +94,15 @@ A execução é local na thread principal. Um adaptador com Web Worker poderá s
 │       ├── App.tsx
 │       ├── gameFlow.ts          # navegação e ciclo de vida da sessão
 │       ├── components/          # cabeçalho compartilhado
-│       ├── features/map/        # projeção hexagonal, câmera e Canvas 2D
+│       ├── features/map/        # geometria, câmera, modos e Canvas 2D
+│       ├── features/country/    # lista acessível e painel nacional
 │       ├── hooks/               # leitura da store externa
 │       ├── screens/             # MainMenu, NewGame, GameShell e WorldScreen
 │       └── styles/              # tokens e layout compartilhado
 └── tests/
     ├── engine/                   # fixtures, regressões e benchmark headless
     ├── integration/             # sessão, adaptador local e fluxo das telas
-    ├── ui/                      # geometria, câmera e projeção política
+    ├── ui/                      # geometria, modos, inspeção, renderer e componentes TSX
     └── infrastructure.test.ts
 ```
 
@@ -139,7 +140,11 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço local informado pelo Vite no terminal. Selecione **Nova partida**, escolha uma seed aleatória ou digite `0` no modo manual e clique em **Gerar mundo**. O mapa político abre enquadrado com fronteiras e capitais. Use a roda ou os botões para ampliar, arraste ou use as setas com foco no mapa para mover a câmera e clique em um hexágono para ler suas coordenadas e terreno. **Enquadrar** restaura a vista completa. Voltar ao menu encerra a partida. O salvamento entra em P1.3. Para conferir a build, execute `npm run build` e depois `npm run preview`.
+Abra o endereço local informado pelo Vite no terminal. Selecione **Nova partida**, escolha uma seed aleatória ou digite `0` no modo manual e clique em **Gerar mundo**. O mapa político abre enquadrado com fronteiras e capitais. Use a roda ou os botões para ampliar; arraste ou use as setas com foco no mapa para mover a câmera. **Enquadrar** restaura a vista completa.
+
+Alterne **Político**, **Terrenos** e **Províncias** sem perder câmera, zoom ou inspeção. Clique em terra para destacar todo o país e consultar seu painel, incluindo a província do hexágono. No mar, a inspeção nacional é limpa; fora da grade, ambos os destaques são limpos. A lista de países abaixo do mapa oferece a mesma inspeção com Tab e Enter/Espaço e limpa o destaque hexagonal. O painel mostra área, províncias, composição territorial, capital e potencial natural mensal de alimentos/materiais. Potencial não é produção efetiva. Terras sem província aparecem cinzentas e hachuradas no modo provincial. A interface ainda não oferece a escolha definitiva da nação.
+
+Voltar ao menu encerra a partida; uma nova partida começa sem inspeção, no modo político e com a câmera enquadrada. Resize real também reenquadra o mapa; seu refinamento fica em P1.2-07. O salvamento entra em P1.3. Para conferir a build, execute `npm run build` e depois `npm run preview`.
 
 | Comando | O que executa |
 | --- | --- |
@@ -172,6 +177,14 @@ node --input-type=module -e 'import { generateGeographicWorld } from "./src/engi
 | Vitest | 5.1.2 |
 | `@types/node` / `@types/react` / `@types/react-dom` | 26.6.11 / 19.3.3 / 19.3.0 |
 
+Na retomada em Windows x64 (build 22631), Git `2.55.0.windows.5`, foram encontrados Node.js `24.18.0` e npm `12.2.1`. `npm ci` reproduziu as dependências do lockfile, e a validação inicial passou com os 264 testes anteriores e os dez hashes geográficos. São versões diferentes das referências do bootstrap acima; `.nvmrc`, manifesto e lockfile foram preservados. Não houve atualização de dependências ou alteração global. No PowerShell, `npm.cmd` permite chamar o npm sem mudar a política de execução de scripts.
+
+### Verificação da inspeção nacional
+
+P1.2-05 passou em `npm run check` com 299 testes (264 anteriores e 35 novos), `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. Os dez hashes geográficos foram preservados. Com o Vite ativo, abra `http://127.0.0.1:5173/tests/ui/mapInteractions.browser.html` para executar mais 21 verificações com React e Canvas reais. A página apresenta `passed: 21` ou o diagnóstico da falha; não exige colar código no console nem instalar dependências. Esse teste separado inclui a preservação da câmera em rerenders, inspeção e reinicialização em nova geografia. A captura de ponteiro é simulada somente na fixture; os gestos reais também foram conferidos manualmente.
+
+No Edge, foram conferidos os três modos nas seeds `0`, `32` e `64`, lista/teclado, zoom, câmera, arraste, resize e reinício de partida. Arraélia (seed `0`) apresentou os valores de referência, a ilha `hex:80` de Servaora (seed `32`) manteve o proprietário e a indicação de ausência de província, e Velleana (seed `4`) exibiu zero unidades potenciais de materiais. O console não apresentou erro de execução da aplicação; uma nova janela registrou `404` para `favicon.ico`, arquivo já ausente no commit de referência. Essa pendência preexistente permanece fora desta entrega. O refinamento de resize, acessibilidade ampla, testes em outros navegadores e medição formal de memória ficam para a revisão e tarefas responsáveis.
+
 ### Parser TypeScript do ESLint
 
 O bootstrap usa provisoriamente `eslint-parser-oxc` para analisar a sintaxe de TypeScript e TSX e permitir que o ESLint aplique suas regras e as regras de React Hooks. Na seleção das dependências, o `typescript-eslint` 8.75.0 declarava suporte a TypeScript `>=4.8.4 <6.1.0`, faixa que exclui o 7.0.2 do projeto. O lint atual funciona sem informações de tipos do compilador e, por isso, não oferece regras do `typescript-eslint` que dependem delas. O `tsc` continua responsável pela checagem estrita dos tipos. A escolha pode ser revista quando houver suporte oficial à versão adotada.
@@ -186,7 +199,7 @@ A persistência via IndexedDB será implementada em P1.3. Os saves ficarão asso
 | --- | --- | --- |
 | P1.0 | Bootstrap React + TypeScript e verificações | Concluído |
 | P1.1 | Geração procedural e testes de invariantes | Concluído |
-| P1.2 | Mapa interativo e seleção do país | Em implementação · mapa político com câmera e inspeção de hexágonos |
+| P1.2 | Mapa interativo e seleção do país | Em implementação · três modos, câmera e inspeção nacional por mapa/lista; escolha definitiva pendente |
 | P1.3 | Relógio e persistência | Pendente |
 | P2 | Economia, população e mundo autônomo | Pendente |
 | P3 | Primeiro ciclo eleitoral e governamental jogável | Pendente |

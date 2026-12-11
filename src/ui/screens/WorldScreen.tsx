@@ -1,32 +1,34 @@
-import { useMemo } from 'react'
+import { useState } from 'react'
 import type { GameSnapshot } from '../../engine/model/game.ts'
-import type { Terrain } from '../../engine/model/world.ts'
+import { CountryList } from '../features/country/CountryList.tsx'
+import { CountryPanel } from '../features/country/CountryPanel.tsx'
 import { MapCanvas } from '../features/map/MapCanvas.tsx'
+import { emptyInspection, inspectCountry, inspectHex } from '../features/map/inspection.ts'
+import type { MapInspection } from '../features/map/inspection.ts'
+import type { MapWorld } from '../features/map/hexLayout.ts'
+import type { MapMode } from '../features/map/mapMode.ts'
 import layout from '../styles/layout.module.css'
 import styles from './WorldScreen.module.css'
 
-const terrainLabels = {
-  field: 'Campo',
-  forest: 'Floresta',
-  mountain: 'Montanha',
-  desert: 'Deserto',
-  sea: 'Mar',
-} satisfies Record<Terrain, string>
-
-const terrains = Object.keys(terrainLabels) as Terrain[]
 const number = new Intl.NumberFormat('pt-BR')
 
 interface WorldScreenProps {
   game: GameSnapshot
 }
 
+interface WorldView extends MapInspection {
+  world: MapWorld
+  mode: MapMode
+}
+
+function initialView(world: MapWorld): WorldView {
+  return { world, mode: 'political', ...emptyInspection }
+}
+
 export function WorldScreen({ game }: WorldScreenProps) {
   const { world, selectedPlayerCountryId } = game
-  const counts = useMemo(() => {
-    const totals: Record<Terrain, number> = { field: 0, forest: 0, mountain: 0, desert: 0, sea: 0 }
-    for (const { terrain } of world.tiles) totals[terrain] += 1
-    return totals
-  }, [world.tiles])
+  const [view, setView] = useState(() => initialView(world))
+  if (view.world !== world) setView(initialView(world))
   const nation = selectedPlayerCountryId === null ? null : world.countries[selectedPlayerCountryId]
 
   return (
@@ -42,26 +44,22 @@ export function WorldScreen({ game }: WorldScreenProps) {
         <div><dt>Províncias</dt><dd>{number.format(Object.keys(world.provinces).length)}</dd></div>
       </dl>
       <div className={styles.exploration}>
-        <MapCanvas world={world} terrainLabels={terrainLabels} />
-        <aside className={layout.panel} aria-labelledby="terrain-title">
-          <h2 id="terrain-title">Distribuição de terrenos</h2>
-          <ul className={styles.terrainList}>
-            {terrains.map((terrain) => (
-              <li key={terrain}>
-                <div className={styles.terrainLabel}>
-                  <span>{terrainLabels[terrain]}</span>
-                  <strong>{number.format(counts[terrain])}</strong>
-                </div>
-                <div className={styles.track} aria-hidden="true">
-                  <div
-                    className={styles[terrain]}
-                    style={{ width: `${100 * counts[terrain] / world.tiles.length}%` }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </aside>
+        <div className={styles.mapColumn}>
+          <MapCanvas
+            world={world}
+            mode={view.mode}
+            inspectedCountryId={view.inspectedCountryId}
+            selectedHexId={view.selectedHexId}
+            onModeChange={(mode) => setView((current) => ({ ...current, mode }))}
+            onInspectHex={(hexId) => setView((current) => ({ ...current, ...inspectHex(world, hexId) }))}
+          />
+          <CountryList
+            countries={world.countries}
+            inspectedCountryId={view.inspectedCountryId}
+            onInspect={(countryId) => setView((current) => ({ ...current, ...inspectCountry(world, countryId) }))}
+          />
+        </div>
+        <CountryPanel game={game} inspectedCountryId={view.inspectedCountryId} selectedHexId={view.selectedHexId} />
       </div>
     </>
   )

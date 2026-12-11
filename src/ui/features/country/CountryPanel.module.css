@@ -1,0 +1,133 @@
+.panel {
+  min-height: 34rem;
+  overflow-wrap: anywhere;
+}
+
+.panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.panel h3 {
+  margin: 1.1rem 0 0.5rem;
+  font-size: 0.88rem;
+  color: var(--accent-bright);
+}
+
+.caption {
+  margin: 0.6rem 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.15rem;
+}
+
+.facts {
+  margin: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding-block: 0.25rem;
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: right;
+}
+
+.composition {
+  display: flex;
+  height: 0.65rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--background);
+}
+
+.terrainList {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.65rem 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.terrainList li,
+.terrainList span {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.terrainList li {
+  justify-content: space-between;
+}
+
+.terrainList strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.hex {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.hex p {
+  margin-block: 0.35rem;
+}
+
+.countryList h2 {
+  margin: 0 0 0.65rem;
+  font-size: 0.95rem;
+}
+
+.countryList ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.countryList button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.countryList button:hover,
+.countryList button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--surface-raised);
+}

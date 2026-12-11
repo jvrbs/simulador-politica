@@ -28,50 +28,18 @@
 
 .exploration {
   display: grid;
-  grid-template-columns: minmax(0, 2.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  align-items: start;
   gap: 1rem;
 }
 
-.terrainList {
+.mapColumn {
   display: grid;
-  gap: 0.66rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 1rem;
+  min-width: 0;
 }
 
-.terrainLabel {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.25rem;
-  color: var(--text-muted);
-  font-size: 0.86rem;
-}
-
-.terrainLabel strong {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.track {
-  height: 0.32rem;
-  border-radius: 1rem;
-  background: var(--background);
-}
-
-.track div {
-  height: 100%;
-  border-radius: inherit;
-}
-
-.field { background: var(--field); }
-.forest { background: var(--forest); }
-.mountain { background: var(--mountain); }
-.desert { background: var(--desert); }
-.sea { background: var(--ocean); }
-
-@media (max-width: 45rem) {
+@media (max-width: 57rem) {
   .exploration {
     grid-template-columns: minmax(0, 1fr);
   }

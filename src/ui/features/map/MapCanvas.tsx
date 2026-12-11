@@ -1,18 +1,26 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ComponentRef } from 'react'
-import type { Terrain } from '../../../engine/model/world.ts'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { ComponentRef, Dispatch } from 'react'
+import type { CountryId, HexId } from '../../../engine/model/world.ts'
 import layout from '../../styles/layout.module.css'
 import { cameraSettings, crossedDragThreshold, drawingBuffer, fitCamera, panCamera, screenToWorld, zoomCamera } from './camera.ts'
 import type { Camera, Viewport } from './camera.ts'
 import { hexIndexAtPoint } from './hexLayout.ts'
 import type { MapWorld, Point } from './hexLayout.ts'
 import { projectPoliticalMap } from './politicalMap.ts'
+import type { PoliticalMap } from './politicalMap.ts'
 import { drawPoliticalMap } from './renderer.ts'
+import { MapModeSelector } from './MapModeSelector.tsx'
+import { mapModes, terrainPalette } from './mapMode.ts'
+import type { MapMode } from './mapMode.ts'
 import styles from './MapCanvas.module.css'
 
 interface MapCanvasProps {
   world: MapWorld
-  terrainLabels: Readonly<Record<Terrain, string>>
+  mode: MapMode
+  inspectedCountryId: CountryId | null
+  selectedHexId: HexId | null
+  onModeChange: Dispatch<MapMode>
+  onInspectHex: Dispatch<HexId | null>
 }
 
 interface PointerDrag {
@@ -22,12 +30,21 @@ interface PointerDrag {
   dragging: boolean
 }
 
-export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
+export function MapCanvas({ world, mode, inspectedCountryId, selectedHexId, onModeChange, onInspectHex }: MapCanvasProps) {
   const canvasRef = useRef<ComponentRef<'canvas'>>(null)
-  const controls = useRef<{ zoomIn: () => void; zoomOut: () => void; reset: () => void } | null>(null)
-  const [inspection, setInspection] = useState<{ world: MapWorld; index: number | null } | null>(null)
+  const controls = useRef<{ zoomIn: () => void; zoomOut: () => void; reset: () => void; invalidate: () => void } | null>(null)
   const [zoomLevel, setZoomLevel] = useState(1)
   const [available, setAvailable] = useState(true)
+
+  const drawVisuals = useEffectEvent((context: globalThis.CanvasRenderingContext2D, map: PoliticalMap, camera: Camera, buffer: ReturnType<typeof drawingBuffer>) => {
+    const index = selectedHexId === null ? -1 : map.cells.findIndex((cell) => cell.id === selectedHexId)
+    drawPoliticalMap(context, map, camera, buffer, index < 0 ? null : index, mode, inspectedCountryId)
+  })
+  const inspectHex = useEffectEvent((index: number | null) => onInspectHex(index === null ? null : world.tiles[index].id))
+
+  useEffect(() => {
+    controls.current?.invalidate()
+  }, [mode, inspectedCountryId, selectedHexId])
 
   useEffect(() => {
     const element = canvasRef.current
@@ -44,7 +61,6 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
     let viewport: Viewport | null = null
     let camera: Camera | null = null
     let pointer: PointerDrag | null = null
-    let highlighted: number | null = null
     let frame: number | null = null
 
     function invalidate() {
@@ -55,7 +71,7 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
         const buffer = drawingBuffer(viewport, globalThis.devicePixelRatio)
         if (canvas.width !== buffer.width) canvas.width = buffer.width
         if (canvas.height !== buffer.height) canvas.height = buffer.height
-        drawPoliticalMap(context, map, camera, buffer, highlighted)
+        drawVisuals(context, map, camera, buffer)
         setZoomLevel(camera.zoom / fitCamera(map.bounds, viewport).zoom)
       })
     }
@@ -138,8 +154,7 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
       if (!pointer.dragging && viewport && camera) {
         const point = localPoint(event)
         const inside = point.x >= 0 && point.y >= 0 && point.x < viewport.width && point.y < viewport.height
-        highlighted = inside ? hexIndexAtPoint(screenToWorld(point, camera), world) : null
-        setInspection({ world, index: highlighted })
+        inspectHex(inside ? hexIndexAtPoint(screenToWorld(point, camera), world) : null)
         invalidate()
       }
       cancelPointer(event)
@@ -187,6 +202,7 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
       zoomIn: () => zoom(cameraSettings.zoomStep),
       zoomOut: () => zoom(1 / cameraSettings.zoomStep),
       reset,
+      invalidate,
     }
     measure()
 
@@ -207,14 +223,13 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
     }
   }, [world])
 
-  const current = inspection?.world === world ? inspection : null
-  const tile = current?.index != null ? world.tiles[current.index] : null
+  const tile = selectedHexId === null ? null : world.tiles.find((tile) => tile.id === selectedHexId)
   const zoomPercent = Math.round(100 * zoomLevel)
 
   return (
     <section className={styles.panel} aria-labelledby="map-title">
       <header className={styles.toolbar}>
-        <h2 id="map-title">Mapa político</h2>
+        <h2 id="map-title">Mapa · {mapModes[mode]}</h2>
         <div className={styles.controls}>
           <button
             className={`${layout.secondary} ${styles.zoomButton}`}
@@ -239,13 +254,14 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
           >Enquadrar</button>
         </div>
       </header>
+      <MapModeSelector mode={mode} onChange={onModeChange} />
       {!available && <p className={styles.message} role="alert">O contexto Canvas 2D está indisponível neste navegador.</p>}
       <canvas
         ref={canvasRef}
         className={styles.canvas}
         hidden={!available}
         tabIndex={0}
-        aria-label="Mapa político do mundo"
+        aria-label={`Mapa do mundo · ${mapModes[mode]}`}
         aria-describedby="map-help"
       >
         O mapa requer suporte a Canvas 2D.
@@ -253,7 +269,7 @@ export function MapCanvas({ world, terrainLabels }: MapCanvasProps) {
       <footer className={styles.footer}>
         <p id="map-help" className={styles.hint}><span aria-hidden="true" className={styles.capital} /> Capital · Arraste ou use as setas</p>
         <p className={styles.inspection} role="status">
-          {tile ? `${terrainLabels[tile.terrain]} · q ${tile.q}, r ${tile.r}` : current ? 'Fora do mapa' : 'Clique em um hexágono'}
+          {tile ? `${terrainPalette[tile.terrain].label} · q ${tile.q}, r ${tile.r}` : 'Clique em um hexágono · A lista também permite inspecionar países'}
         </p>
       </footer>
     </section>

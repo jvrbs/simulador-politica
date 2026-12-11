@@ -52,7 +52,7 @@
 .canvas {
   display: block;
   width: 100%;
-  height: clamp(17rem, 42vh, 29rem);
+  height: clamp(19rem, 46vh, 32rem);
   background: radial-gradient(ellipse at center, var(--surface), var(--background) 78%);
   cursor: grab;
   touch-action: none;
@@ -97,6 +97,7 @@
 
 .inspection {
   font-variant-numeric: tabular-nums;
+  min-height: 2.4em;
 }
 
 .message {
