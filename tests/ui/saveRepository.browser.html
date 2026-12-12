@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <title>Verificação do repositório IndexedDB</title>
+    <link rel="icon" href="/favicon.svg">
+  </head>
+  <body>
+    <h1>Verificação do repositório IndexedDB</h1>
+    <pre id="result" role="status">Executando…</pre>
+    <script type="module">
+      import { runSaveRepositoryFixture } from './saveRepository.browser.tsx'
+      const output = document.querySelector('#result')
+      const params = new URLSearchParams(location.search)
+      try {
+        const result = await runSaveRepositoryFixture(params.get('run'), params.get('phase') ?? 'suite')
+        output.textContent = JSON.stringify(result, null, 2)
+      } catch (error) {
+        output.textContent = error instanceof Error
+          ? 'FALHA: ' + error.message + '\n' + error.stack
+          : 'FALHA: ' + String(error)
+      }
+    </script>
+  </body>
+</html>

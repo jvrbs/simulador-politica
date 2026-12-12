@@ -24,9 +24,10 @@ it('cria uma partida validada, sem país escolhido e com revisão zero', () => {
   const engine = newGame(seed)
   const state = engine.exportState()
   expect(state).toMatchObject({
-    schemaVersion: 1,
+    schemaVersion: 2,
     seed,
     config: { terrain: initialTerrainConfig, provinceSize: initialProvinceSize },
+    day: 0,
     revision: 0,
     selectedPlayerCountryId: null,
   })
@@ -35,7 +36,9 @@ it('cria uma partida validada, sem país escolhido e com revisão zero', () => {
   expect(generated.terrain.generation.seed).not.toBe(seed)
   expect(state.world).toEqual(generated.world)
   expect(validation.validateWorld(state.world, state.config.terrain, state.config.provinceSize).ok).toBe(true)
-  expect(engine.getSnapshot()).toMatchObject({ seed, revision: 0, selectedPlayerCountryId: null })
+  expect(engine.getSnapshot()).toMatchObject({
+    seed, day: 0, date: { year: 2030, month: 1, day: 1 }, revision: 0, selectedPlayerCountryId: null,
+  })
 })
 
 it('reproduz exatamente a partida com a mesma seed, parâmetros e comandos', () => {
@@ -137,7 +140,7 @@ it.each([
   ['país sem sufixo', { type: 'choose-country', countryId: 'country:' }, 'invalid-country-id'],
   ['prefixo incorreto', { type: 'choose-country', countryId: 'province:1' }, 'invalid-country-id'],
   ['ID numérico', { type: 'choose-country', countryId: 1 }, 'invalid-country-id'],
-  ['comando desconhecido', { type: 'advance-days', days: 1 }, 'unknown-command'],
+  ['comando desconhecido', { type: 'unknown' }, 'unknown-command'],
   ['tipo ausente', {}, 'invalid-command'],
   ['tipo numérico', { type: 1 }, 'invalid-command'],
   ['ID ausente', { type: 'choose-country' }, 'invalid-command'],

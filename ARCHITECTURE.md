@@ -2,7 +2,7 @@
 
 > Versão: 0.1.0 · 08/12/2026  
 > Referência de design: `GDD.md` v0.1.0, especialmente §§ 2, 8, 12, 14–18.  
-> Status: P1.0, P1.1 e P1.2 foram concluídos e aprovados pelo proprietário. A versão atual permite gerar partidas, explorar os modos político, terrenos e províncias, inspecionar países pelo mapa ou pela lista e escolher definitivamente uma nação. P1.3 é o próximo marco e ainda não começou.
+> Status. A fundação P1 está concluída, com P1.0 a P1.3 aprovadas pelo proprietário. A interface permite gerar partidas, explorar o mapa, escolher definitivamente uma nação, controlar o calendário e gerenciar slots locais no IndexedDB. A P2 é o próximo marco e ainda não foi iniciada.
 >
 > Decisão do proprietário: React, interface dividida em componentes e motor TypeScript sem API de rede.
 
@@ -23,7 +23,7 @@ Não implementar em P1 todos os módulos listados para o MVP. Não implementar d
 | Vite | Servidor de desenvolvimento local e build estático | P1 |
 | Canvas 2D | Mapa hexagonal e interação espacial | P1 |
 | CSS Modules + CSS global mínimo | Estilos, tokens e layout | P1 |
-| IndexedDB nativo | Persistência local assíncrona | Planejado para P1.3 |
+| IndexedDB nativo | Persistência local assíncrona pelo repositório e pela interface de slots | P1.3-04 e P1.3-05 |
 | Vitest | Testes unitários e de integração headless | P1 |
 | ESLint | Qualidade e regras de dependência | P1 |
 | Web Worker dedicado | Executar motor fora da thread da UI | Somente após medir necessidade, a partir de P2 |
@@ -38,16 +38,21 @@ Usar versões estáveis compatíveis entre si no bootstrap real, registrar a ver
 ```mermaid
 flowchart TD
     UI[UI: React e Canvas] --> APP[Aplicação: GameSession e store]
-    UI -->|gameFlow compõe| LOCAL[Infraestrutura: adaptador local]
+    UI -->|App e GameFlow compõem| LOCAL[Infraestrutura: adaptadores do navegador]
     UI -->|tipos e consultas puras| CORE[Motor TypeScript]
     APP --> PORT[Aplicação: EnginePort]
-    APP -->|tipos| CORE
+    CLOCK[Aplicação: relógio] -->|advance-days| APP
+    SAVES[Aplicação: coordenação de saves] -->|exportação em fila| APP
+    SAVES --> REPO[Aplicação: SaveRepository]
+    UI --> CLOCK
+    UI --> SAVES
     PORT -->|tipos| CORE
     LOCAL -->|implementa| PORT
+    LOCAL -->|implementa| REPO
     LOCAL --> CORE
 ```
 
-As setas mostram dependências do código da P1.2. Em execução, a sessão chama o adaptador pela porta e publica respostas e snapshots para a UI. O acesso planejado a IndexedDB passará por um adaptador de persistência. Um eventual Worker hospedará o mesmo motor.
+As setas mostram as dependências principais. A sessão chama o adaptador pela porta e publica respostas e snapshots para a UI. O relógio recebe medição monotônica, agendamento e visibilidade por um adaptador do navegador. O repositório IndexedDB implementa o contrato de saves da aplicação. Um eventual Worker hospedará o mesmo motor.
 
 | Camada | Responsabilidade | Não faz |
 | --- | --- | --- |
@@ -56,11 +61,11 @@ As setas mostram dependências do código da P1.2. Em execução, a sessão cham
 | `infrastructure` | Implementar porta de execução local/Worker, IndexedDB, integração com navegador | Decidir resultados de eleições ou mutar regras |
 | `ui` | Exibir snapshots, capturar interações, selecionar ações, Canvas e estado visual | Alterar diretamente países, tesouro, campanha ou RNG |
 
-`main.tsx` monta `App`, que delega a composição e o ciclo de vida da sessão a `gameFlow.ts`. O motor importa somente módulos internos. Sistemas futuros terão uma ordem de execução definida pelo orquestrador. Preferir funções e tipos de dados a heranças e singletons.
+`main.tsx` monta `App`, que é responsável pelo repositório compartilhado. `gameFlow.ts` compõe e descarta a sessão e o relógio. O motor importa somente módulos internos. Sistemas futuros terão uma ordem de execução definida pelo orquestrador. Preferir funções e tipos de dados a heranças e singletons.
 
 ## 4. Estrutura do repositório
 
-A árvore alvo abaixo combina a estrutura da P1.2 com módulos planejados. A árvore do checkout consolidado está no [README.md](README.md#estrutura-atual). Os marcadores entre colchetes identificam marcos. Criar arquivos conforme a necessidade de cada entrega.
+A árvore abaixo combina a estrutura da fundação P1 com os módulos planejados. Os marcadores entre colchetes indicam etapas futuras. A estrutura atual está no [README.md](README.md#estrutura-atual).
 
 ```text
 simulador-de-nacoes/
@@ -81,12 +86,12 @@ simulador-de-nacoes/
 │   ├── main.tsx                  # montagem React
 │   ├── engine/
 │   │   ├── model/                # ids, estado e tipos de domínio
-│   │   ├── core/                 # GameEngine e comandos; scheduler em P1.3
+│   │   ├── core/                 # GameEngine, comandos e calendário lógico
 │   │   ├── config/               # regras e coeficientes por versão
 │   │   ├── random/               # RNG com seed e estado serializável
 │   │   ├── world/                # geração, hexágonos e províncias
-│   │   ├── actions/              # catálogo/handlers/validação
-│   │   ├── events/               # eventos estruturados, calendário
+│   │   ├── actions/              # [P2+] catálogo, handlers e validação
+│   │   ├── events/               # [futuro] eventos estruturados
 │   │   ├── systems/
 │   │   │   ├── resources/        # [P2] produção e consumo
 │   │   │   ├── economy/          # [P2] orçamento e economia
@@ -101,14 +106,15 @@ simulador-de-nacoes/
 │   │   ├── ai/                   # [P2+] Utility AI
 │   │   └── selectors/            # consultas e indicadores derivados
 │   ├── application/
-│   │   ├── ports/                # EnginePort; SaveRepository em P1.3
+│   │   ├── ports/                # EnginePort e SaveRepository
 │   │   ├── session/              # GameSession e fila de operações
-│   │   ├── clock/                # [P1.3] relógio real e velocidades
+│   │   ├── clock/                # relógio da aplicação e velocidades
 │   │   ├── store/                # snapshot imutável para React
-│   │   └── saves/                # [P1.3] envelopes, validação e migrações
+│   │   └── saves/                # coordenação, envelopes e compatibilidade
 │   ├── infrastructure/
 │   │   ├── engine/               # LocalEngineAdapter
-│   │   ├── persistence/          # [P1.3] IndexedDbSaveRepository
+│   │   ├── clock/                # tempo monotônico e visibilidade no navegador
+│   │   ├── persistence/          # adaptador de partidas no IndexedDB
 │   │   └── worker/               # [opt] protocolo e worker dedicado
 │   └── ui/
 │       ├── App.tsx
@@ -119,11 +125,13 @@ simulador-de-nacoes/
 │       │   ├── NewGame.tsx
 │       │   ├── GameShell.tsx
 │       │   ├── WorldScreen.tsx
-│       │   ├── LoadGame/         # [P1.3]
+│       │   ├── LoadGame.tsx
 │       │   └── ElectionScreen/   # [P3]
 │       ├── features/
 │       │   ├── map/              # MapCanvas, hexLayout, camera, renderer
 │       │   ├── country/          # CountryPanel e seleção
+│       │   ├── saves/           # slots, salvamento e confirmações
+│       │   ├── time/            # data mundial e controles de tempo
 │       │   ├── economy/          # [P2]
 │       │   ├── politics/         # [P3/M1]
 │       │   ├── elections/        # [P3]
@@ -148,7 +156,7 @@ Dados serializáveis, sem métodos de classe no estado salvo, referências circu
 
 | Entidade | Dados autoritativos mínimos | Marco |
 | --- | --- | --- |
-| GameState | versão do schema, seed, configuração efetiva, RNG, revisão, mundo e país escolhido | P1.2 |
+| GameState | versão do schema, seed, configuração efetiva, RNG, dia lógico, revisão, mundo e país escolhido | P1.2–P1.3 |
 | WorldMap/HexTile | dimensões, q/r, tipo, countryId, provinceId | P1 |
 | Country | id, nome, cor, capital; depois população, economia e instituições | P1+ |
 | Province | id, nome, countryId; associação derivada dos tiles | P1 |
@@ -160,12 +168,12 @@ Dados serializáveis, sem métodos de classe no estado salvo, referências circu
 | Promise | meta, métrica, prazo, responsável e status de avaliação/consumo | M1 |
 | Policy | definição de catálogo, alvo, vigência e parâmetros | P2+ |
 | TradeRoute | origem/destino, tipo, ciclo, vencimento, rendimento, status | M2 |
-| GameEvent | id, tipo, dia, dados, importância e referência de origem | P1+ |
+| GameEvent | id, tipo, dia, dados, importância e referência de origem | Futuro |
 | TermRecord | início/fim, indicadores e decisões atribuíveis ao jogador | P3/M3 |
 
 O ocupante de um cargo é uma referência a um ator, não um segundo objeto de personagem. O líder do partido do jogador nunca é substituído. Cadeiras pertencem aos partidos, e apoio legislativo é calculado conforme a proposta. Não criar parlamentares individuais. PIB per capita, extensão territorial, contagem de terreno, disponibilidade de ações e qualidade de vida derivada são seletores, não cópias editáveis. A associação territorial canônica está no hexágono; listas de tiles por país/província podem ser índices reconstruídos após geração/carregamento. Nenhuma simulação econômica atualiza tiles individualmente.
 
-### 5.2 Estado inicial implementado em P1.2-01
+### 5.2 Estado inicial e versão do schema
 
 O contrato em `src/engine/model/game.ts` reutiliza `WorldState` de `model/world.ts` e `RandomState` de `random/random.ts`.
 
@@ -176,17 +184,22 @@ interface GameConfig {
 }
 
 interface GameState {
-  schemaVersion: 1
+  schemaVersion: 2
   seed: string
   config: GameConfig
   rngState: RandomState
+  day: number
   revision: number
   selectedPlayerCountryId: CountryId | null
   world: WorldState
 }
 ```
 
-A partida começa na revisão `0` com `selectedPlayerCountryId: null`. A seed é a original, inclusive quando o gerador usa outro lote de terreno. `config` registra as dimensões, os parâmetros de terreno e os limites provinciais efetivamente usados, a partir dos metadados próprios da geração bem-sucedida. Os padrões de mundo, terreno e províncias são congelados em runtime, incluindo `water` e `landTargets`. O estado do PRNG mantém os campos `algorithm`, `version` e `state` existentes. Calendário e jogador político serão acrescentados nos respectivos marcos.
+A partida nova começa em `day: 0` (01/01/2030), com revisão `0` e `selectedPlayerCountryId: null`. O schema passou de 1 para 2 com a inclusão de `day`, a fonte de verdade temporal da partida. A data legível é derivada no snapshot. A P1.3-03 restaura o schema 2 e preserva os valores da partida exportada.
+
+A seed é a original, inclusive quando o gerador usa outro lote de terreno. `config` registra as dimensões, os parâmetros de terreno e os limites provinciais efetivamente usados, a partir dos metadados próprios da geração bem-sucedida. Os padrões de mundo, terreno e províncias são congelados em runtime, incluindo `water` e `landTargets`. O estado do PRNG mantém os campos `algorithm`, `version` e `state` existentes.
+
+Antes da escolha da nação, dia e revisão são zero. Depois da escolha, o ID deve existir no mundo e a revisão fica entre `1 + ceil(day / 31)` e `1 + day`, inclusive. A primeira revisão corresponde à escolha. As demais correspondem a lotes de 1 a 31 dias. Esses limites decorrem do catálogo atual de comandos e devem ser revistos quando novas transições aceitas passarem a incrementar a revisão.
 
 ### 5.3 Unidades e precisão
 
@@ -196,18 +209,20 @@ Definir convenções antes de P2: dinheiro em uma unidade monetária comum e esc
 
 O motor encapsula uma única instância de estado. A interface e a IA não recebem uma referência mutável ao estado. Toda alteração passa por comandos validados ou por transições internas de tick. Preferir funções de regra pequenas, com entradas explícitas, e aplicar mudanças em sequência sob controle do orquestrador. É aceitável mutar o estado privado durante uma transição validada, mas não publicar referências internas nem deixar alterações parciais após falha.
 
-### 6.1 Contrato do motor local em P1.2-01
+### 6.1 Contrato do motor local
 
-`src/engine/core/game.ts` expõe uma fábrica e um motor síncronos. Cada chamada bem-sucedida cria uma closure com estado próprio. As três operações públicas acessam esse estado por meio da closure.
+`src/engine/core/game.ts` expõe as fábricas síncronas de criação e restauração. Cada chamada bem-sucedida cria uma closure com estado próprio. As três operações públicas do motor acessam esse estado por meio da closure.
 
 ```ts
-type GameCommand = { readonly type: 'choose-country'; readonly countryId: CountryId }
+type GameCommand =
+  | { readonly type: 'choose-country'; readonly countryId: CountryId }
+  | { readonly type: 'advance-days'; readonly days: number }
 type GameCreationResult =
   | { readonly ok: true; readonly engine: GameEngine }
   | Extract<GeographicWorldResult, { ok: false }>
 
 type CommandResult =
-  | { readonly ok: true; readonly revision: number; readonly events: readonly [] }
+  | { readonly ok: true; readonly revision: number; readonly events: readonly []; readonly daysAdvanced?: number }
   | { readonly ok: false; readonly code: CommandErrorCode; readonly message: string; readonly revision: number }
 
 // Forma pública de GameEngine, inferida a partir da implementação.
@@ -219,27 +234,38 @@ interface GameEngine {
 
 // `config` é opcional. Cada opção omitida usa o padrão da sua etapa.
 declare function createGame(seed: string, config?: Partial<GameConfig>): GameCreationResult
+declare function restoreGame(input: unknown): GameRestoreResult
 ```
 
 **Inicialização.** `createGame` usa `generateGeographicWorld`, que inclui a validação final do mundo. Falhas esperadas retornam o próprio resultado do gerador, com `ok: false`, `stage` e `failure`. As etapas são `territorial`, `provincial`, `identities` e `validation`. Seus detalhes preservam os lotes, as causas ou os erros de validação disponíveis. A instância só é publicada depois de concluir a geração, a derivação dos indicadores e a montagem do estado e do snapshot. Exceções inesperadas propagam ao chamador.
 
+**Restauração.** `restoreGame(input)` chama `validateGameState`, em `src/engine/core/gameStateValidation.ts`. A validação constrói uma cópia independente do estado. O leitor da geografia compartilha as verificações de `validateWorld`, usa a configuração efetiva do save e entrega a cópia geográfica e os indicadores que calculou. Avisos geográficos válidos seguem no resultado. O motor usa a mesma construção de snapshots da partida nova, congela a geografia e os indicadores que possui e deriva a data do dia salvo. A restauração preserva dia e revisão, dispensa a geração procedural e mantém a independência entre instâncias.
+
 **PRNG.** A expressão `createRandom(JSON.stringify(['simulation', 1, seed])).getState()` inicializa o estado da futura simulação sem avançá-lo. A tupla separa o domínio da simulação, a versão dessa derivação e a seed literal, inclusive quando ela contém delimitadores. A derivação mantém a possibilidade de colisões do hash de 32 bits do PRNG. A geração geográfica continua usando suas próprias sequências.
 
-**Comando.** `GameCommand` descreve o payload que o chamador constrói. `dispatch` recebe `unknown` para validar o valor recebido em runtime. O comando deve ser um objeto com propriedades próprias de dados para `type` e `countryId`. A forma do ID segue o modelo geográfico, com prefixo `country:` e sufixo não vazio. Uma consulta ao dicionário confirma que o país existe. A escolha de uma nação é definitiva para a partida. A inspeção visual de outros países pertence à interface.
+Na restauração, `restoreRandom(rngState).getState()` valida o algoritmo, a versão e o contador sem sorteios. O contador pode corresponder a uma sequência já iniciada e tem precedência sobre a posição inicial derivada da seed.
+
+**Comandos.** `GameCommand` descreve o payload que o chamador constrói. `dispatch` recebe `unknown` e exige um objeto com propriedades próprias de dados para `type` e o payload de cada comando. Para `choose-country`, o `countryId` deve ter prefixo `country:` e sufixo preenchido. Uma consulta ao dicionário confirma que o país existe. A escolha é definitiva e preserva o dia lógico. A inspeção visual de outros países pertence à interface.
+
+Para `advance-days`, `days` deve ser um número inteiro seguro de 1 a 31. O motor exige que a nação já esteja escolhida e valida se o dia de destino é um inteiro seguro dentro do calendário. Também verifica se a próxima revisão é um inteiro seguro antes de preparar a transição.
 
 | Código de rejeição | Condição |
 | --- | --- |
-| `invalid-command` | Estrutura inválida, tipo não textual ou ausência do campo próprio de dados `countryId` em `choose-country`. |
-| `unknown-command` | Tipo textual diferente de `choose-country`. |
+| `invalid-command` | Estrutura inválida, `type` sem propriedade própria de dados textual ou campo obrigatório ausente como propriedade própria de dados. |
+| `unknown-command` | Tipo textual fora do catálogo. |
 | `invalid-country-id` | Identificador presente com formato inválido. |
 | `country-not-found` | Identificador bem formado sem país correspondente. |
 | `country-already-chosen` | Uma nação já foi escolhida, seja ela o destino do comando ou outro país existente. |
+| `invalid-days` | Valor de `days` fora do contrato de inteiro seguro entre 1 e 31. |
+| `country-not-chosen` | Um avanço foi solicitado antes da escolha da nação. |
+| `day-limit-exceeded` | O dia de destino excede o calendário ou a faixa de inteiros seguros. |
+| `revision-limit-exceeded` | A próxima revisão excede a faixa de inteiros seguros. |
 
-**Atomicidade e revisão.** Após validar todo o comando, o motor prepara o novo estado e seu snapshot e troca o par em uma única atribuição síncrona. Uma escolha aceita incrementa a revisão uma vez. `events` é uma tupla vazia nesta entrega. Toda rejeição retorna código, mensagem e revisão atual, preservando o estado, o PRNG e a identidade do snapshot. Leituras, exportações e a própria escolha dispensam sorteios.
+**Atomicidade e revisão.** Após validar todo o comando, o motor prepara o novo estado e seu snapshot e troca o par em uma única atribuição síncrona. Cada comando aceito incrementa a revisão uma vez, inclusive um lote de 31 dias. Um avanço aceito retorna a quantidade efetiva em `daysAdvanced`, igual à solicitada nesta entrega. `events` é uma tupla vazia. Toda rejeição retorna código, mensagem e revisão atual, preservando o estado, o PRNG e a identidade do snapshot. Leituras, exportações, escolhas e avanços dispensam sorteios.
 
-**Snapshots e exportação.** `GameSnapshot` expõe seed, revisão, país escolhido, `world` e `countryTerritorialStats`, com tipagem de leitura em todos os níveis. A geografia de propriedade do motor e os indicadores agregados calculados pelo seletor existente são congelados em profundidade uma vez ao criar a partida. O estado e os snapshots compartilham a geografia congelada. Uma escolha aceita publica um novo snapshot congelado que reaproveita a geografia e os indicadores. Snapshots anteriores continuam legíveis com suas revisões originais. `getSnapshot()` retorna a mesma referência até a próxima publicação. `exportState()` copia os campos autoritativos, inclusive configurações, PRNG, hexágonos, países e províncias. A cópia é serializável em JSON e pode ser alterada independentemente da partida. Indicadores derivados estão disponíveis apenas na projeção de leitura.
+**Snapshots e exportação.** `GameSnapshot` expõe seed, `day`, `date`, revisão, país escolhido, `world` e `countryTerritorialStats`, com tipagem de leitura em todos os níveis. A data é derivada de `day` e congelada ao montar a projeção. A geografia e os indicadores agregados são congelados em profundidade na criação e reutilizados por referência a cada publicação. Snapshots anteriores conservam suas datas e revisões originais. `getSnapshot()` retorna a mesma referência até a próxima publicação. `exportState()` copia os campos autoritativos, inclusive `day`, configurações, PRNG, hexágonos, países e províncias. A cópia é serializável em JSON e pode ser alterada independentemente da partida. A data e os indicadores derivados ficam na projeção de leitura.
 
-**Limites atuais.** A geração síncrona fica sujeita ao orçamento de tentativas do gerador geográfico. A exportação percorre o mundo para criar a cópia. A aplicação e as telas usam os contratos da §10. Calendário, restauração e armazenamento local entram em P1.3.
+**Limites atuais.** A geração síncrona segue o orçamento de tentativas do gerador geográfico. A exportação e a restauração percorrem o mundo para criar cópias próprias em memória. A aplicação usa essas operações para gravar e carregar os envelopes pelo IndexedDB. Cada avanço aceito altera o dia e a revisão. Fechamento mensal e execução de sistemas entram a partir de P2.
 
 ### 6.2 Catálogo de ações planejado
 
@@ -264,19 +290,22 @@ sequenceDiagram
 
 ## 7. Relógio, ticks e modos de jogo
 
-O relógio e o calendário são propostas para P1.3. A execução mensal e os modos políticos entram nos marcos seguintes.
+P1.3-01 introduz o calendário mundial e P1.3-02 conecta o relógio da aplicação. A execução mensal e os modos políticos entram nos marcos seguintes.
 
-### 7.1 Separar três conceitos
+### 7.1 Calendário lógico e escalas de tempo
 
-- Tempo real: utilizado pelo controlador da aplicação para decidir quando pedir avanço. Não altera regras de simulação.
-- Tempo mundial: contador inteiro de dias; sistemas mensais rodam nas fronteiras de mês, no calendário lógico escolhido. O GDD não fixa equivalência segundos/dias nem calendário exato; proposta inicial é calendário gregoriano fictício com origem definida na configuração, sem fusos horários do navegador.
-- Tempo eleitoral: semanas de 1 a 8 e rodadas de debate. Não avança dias mundiais.
+- **Tempo lógico.** `day` conta dias inteiros desde 01/01/2030, origem fictícia sem relação com acontecimentos reais. A data gregoriana tem doze meses, durações gregorianas, ano bissexto pela regra 4/100/400 e componentes `year`, `month` e `day`. Mês e dia começam em 1.
+- **Tempo real.** O relógio da aplicação usa o intervalo monotônico para decidir quando solicitar um avanço. O calendário independe da data do computador, do fuso horário e do horário de verão.
+- **Tick mundial.** É a execução das regras previstas para um dia lógico. Um lote de `n` dias a partir de `d` percorre conceitualmente de `d + 1` até `d + n`, inclusive. O dia zero é a posição inicial. P1.3-01 calcula diretamente o destino, com a execução das regras diárias reservada aos marcos que as introduzem.
+- **Tempo eleitoral.** As oito semanas e rodadas de debate terão calendário próprio. A campanha do jogador congela o mundo inteiro.
 
-P1.3 prevê pausa e velocidades configuráveis (1×, 2×, 5×, 10× como proposta). A velocidade determina quantos dias avançar por unidade de tempo. Comandar um dia por vez ou lotes limitados, sem ultrapassar barreiras de decisão. `advance-days` usará tempo lógico, com o relógio da aplicação limitando o trabalho por lote e cedendo o controle ao navegador. Pausar ou descartar tempo real acumulado quando a aba fica oculta. O Canvas e os testes headless seguem independentes do relógio real.
+`src/engine/config/calendar.ts` centraliza a origem congelada, os anos-limite e o máximo de dias por comando. `src/engine/core/calendar.ts` expõe as funções puras `isLeapYear`, `daysInMonth`, `dateToDay` e `dayToDate`. O calendário gregoriano é aplicado de 01/01/0001 a 31/12/9999, inclusive, correspondendo aos offsets de −741.077 a 2.910.981. A partida usa apenas de 0 a 2.910.981. Entradas inválidas ou fora do intervalo causam `RangeError`.
+
+A conversão usa contagem aritmética de dias dos anos completos. `dateToDay` soma os meses anteriores do mesmo ano e subtrai o ordinal da origem. `dayToDate` encontra o ano por busca binária e examina os meses desse ano. Uma mesma seed, versão, configuração e sequência de comandos reproduz o estado. Reagrupar os mesmos dias em lotes aceitos preserva a data, a geografia e o RNG nesta etapa. A revisão acompanha a quantidade de comandos.
 
 ### 7.2 Ordem mensal proposta (revisar com BALANCING)
 
-Cada avanço diário incrementa o calendário e verifica acontecimentos programados. Em uma data de fechamento, executar fases fixas com ordem estável de IDs:
+Em P2, cada dia alcançado executará as regras previstas para a data. O fechamento ocorre no último dia do mês, após os vencimentos diários, conforme BALANCING §5. Nessa data, executar fases fixas com ordem estável de IDs.
 
 1. Aplicar vencimentos e entregas comerciais do dia (M2; cada ciclo uma vez), revalidando recursos/contabilidade; outros eventos programados definidos como pré-fechamento.
 2. Capturar dados de referência do período e calcular produção, consumo e demanda não atendida para todos os países.
@@ -302,6 +331,18 @@ stateDiagram-v2
 Menu inicial e carregamento são estados de navegação da aplicação, não fases do mundo. Pausa manual, velocidade e seleção de mapa são estado de controle visual, separados da fase autoritativa. `Campaign`, `Debate`, `Result` impedem ticks mundiais inclusive quando solicitados diretamente. O engine registra o identificador da eleição agendada como iniciada e só aplica resultado uma vez. Retomar após confirmação na data mundial congelada, sem repetir o disparo. Durante campanha só alteram-se dados eleitorais (incluindo candidatos participantes na campanha); efeitos permanentes no mundo são aplicados na conclusão/confirmação conforme regra de apuração. Campanhas estrangeiras automáticas usam a mesma lógica de ações e apuração em lote, sem mudar a fase global. Usar contexto eleitoral isolado e execução atômica na data programada.
 
 O GDD estabelece 8 semanas, 3 ações ordinárias por semana e debates nas semanas 4 e 8; rodadas próprias não consomem as três ações. Energia, dinheiro, preparação, pesquisas e penalidades são validados pelo módulo eleitoral. Não gerar pesquisa em render, consulta ou reabertura da tela; guardar resultado semanal. O snapshot de estado mundial antes da eleição deve ser preservado para teste de congelamento. Dados de campanha são persistidos inclusive na fase de debate ou resultado.
+
+### 7.4 Relógio da aplicação em P1.3-02
+
+`src/application/clock/clockConfig.ts` reúne as velocidades de 1×, 2×, 5× e 10× em uma configuração imutável. A partida começa pausada em 1×, equivalente a um dia por segundo. A escolha da nação habilita a reprodução manual. O relógio recebe a `GameSession` e uma interface pequena de ambiente. O adaptador em `src/infrastructure/clock/browserSimulationClock.ts` fornece `performance.now()`, `setTimeout`, cancelamento e a leitura e inscrição de visibilidade. A fonte monotônica mede intervalos sem depender de ajustes do relógio civil.
+
+O relógio agenda um único callback para quando espera completar o próximo dia. A cada execução, mede o tempo transcorrido, aplica o limite de 1.000 ms e multiplica pela velocidade. Converte a parte inteira acumulada em dias e preserva a fração até o próximo intervalo. O teto de atraso é provisório e permite no máximo dez dias por intervalo a 10×. A aplicação também respeita o limite de 31 dias do comando e reduz o último lote aos dias restantes até 31/12/9999. Atrasos longos podem desacelerar a simulação.
+
+Depois de enviar `advance-days` à sessão, o relógio espera a Promise resolver ou rejeitar antes de agendar outra execução. Essa forma de backpressure exclui o tempo gasto esperando a operação e evita acumular comandos de recuperação. Um sucesso conserva a fração anterior enquanto a configuração de controle permanecer a mesma. Pausa, retomada e troca de velocidade reiniciam a medição e descartam a fração acumulada. A alteração de velocidade preserva o estado pausado quando aplicável. Um avanço já enviado pode terminar após a pausa.
+
+`visibilitychange` cancela o timer e descarta o tempo acumulado quando a aba fica oculta. O retorno à aba deixa o relógio pausado até o próximo pedido de reprodução. O relógio se bloqueia após uma rejeição, falha da sessão ou ao alcançar o último dia do calendário. A interface exibe o motivo e a sessão conserva o último snapshot confirmado em caso de falha. O descarte cancela o timer, libera inscrições e ignora callbacks ou conclusões tardias. O fluxo de navegação encerra a sessão.
+
+Uma sessão restaurada recebe seu dia e revisão do estado exportado. A futura tela de carregamento poderá vincular um relógio novo a essa sessão, com 1×, sem timer ou fração acumulada e aguardando reprodução explícita se a nação já tiver sido escolhida.
 
 ## 8. Geração do mundo e RNG
 
@@ -428,7 +469,7 @@ Eventos são fatos estruturados, não textos como fonte de verdade: `id`, `type`
 
 ### 10.1 Sessão, porta e store implementadas em P1.2-02
 
-A `GameSession` é o ponto de entrada das operações de uma partida. A sessão possui a porta de execução, a fila serial e a store de leitura. Relógio e coordenação de saves entram em P1.3. O controlador da interface mantém uma sessão ativa por aba.
+A `GameSession` é o ponto de entrada das operações de uma partida. A sessão possui a porta de execução, a fila serial e a store de leitura. A aplicação aciona o motor por essa porta, inclusive para o avanço solicitado pelo relógio. O controlador da interface mantém uma sessão ativa por aba.
 
 ```ts
 interface EnginePort {
@@ -452,9 +493,13 @@ declare function createGameSession(port: EnginePort): Promise<GameSession>
 
 **Porta e adaptador.** `EnginePort` pertence a `src/application/ports/` e reutiliza os tipos do motor. Seu contrato exige snapshots protegidos em runtime. Em `src/infrastructure/engine/`, `createLocalEngine(seed, config?)` cria uma única instância síncrona e devolve `{ ok: true, port }` ou o resultado de falha original de `createGame`, com etapa e diagnósticos. Os métodos `async` do adaptador chamam o motor diretamente e mantêm seus resultados. A execução local acontece na thread do chamador. O descarte é idempotente e remove a referência ao motor. Operações posteriores rejeitam com `engine-disposed`.
 
+`restoreLocalEngine(state)` e `restoreLocalEngineFromSave(envelope)` adaptam um motor independente somente após a validação. O chamador passa a porta a `createGameSession(port)`, que assume sua propriedade e a libera se a leitura inicial falhar. A sessão que originou a exportação pode continuar ativa durante a composição headless. Na interface, o carregamento ocorre a partir do menu e publica a partida após compor a sessão e o relógio.
+
+A infraestrutura de saves usa a porta `SaveRepository` e recebe envelopes de uma exportação da fila. O adaptador trabalha com os envelopes e suas chaves físicas. O chamador decide quando exportar, gravar, recuperar e criar outra sessão. A sessão original e o relógio independem de uma falha de armazenamento.
+
 **Composição e inicialização.** O chamador cria o adaptador e entrega a porta com exclusividade a `createGameSession(port)`. A aplicação depende do contrato e dos tipos de domínio. A infraestrutura implementa o contrato e chama o motor. A sessão só fica disponível quando a primeira leitura termina. Se essa leitura falhar, a fábrica descarta a porta e rejeita com `session-failed` e a causa original.
 
-**Fila e revisão.** Comandos e exportações entram numa fila por ordem de chegada. Um comando aceito ocupa a fila até a leitura, a verificação de que a revisão avançou exatamente uma vez e a publicação do snapshot correspondente. Um comando rejeitado deve devolver a revisão corrente e resolve com seu código e mensagem do motor. A rejeição esperada preserva a referência da store. A exportação aguarda sua vez, confere a revisão publicada e devolve a cópia do adaptador sem notificar observadores.
+**Fila e revisão.** Comandos e exportações entram numa fila por ordem de chegada. Um comando aceito ocupa a fila até a leitura, a verificação de que a revisão avançou exatamente uma vez e a publicação do snapshot correspondente. Um comando rejeitado deve devolver a revisão corrente e resolve com seu código e mensagem do motor. A rejeição esperada preserva a referência da store. A exportação aguarda sua vez, confere a revisão publicada e devolve a cópia do adaptador sem notificar observadores. Uma exportação enfileirada após `advance-days` inclui o dia da revisão publicada por esse avanço.
 
 **Store externa.** `getSnapshot` e `subscribe` são síncronos e usados por `useSyncExternalStore`. `SessionSnapshot` é um invólucro congelado com `status` e `game`. A store compartilha por referência o snapshot protegido do motor e só muda a própria referência em uma publicação. Cada inscrição recebe uma notificação após a atualização. A função de cancelamento é idempotente. Inscrições removidas durante a notificação são puladas e novas inscrições entram na próxima publicação. Exceções de observadores são registradas no console local e a notificação continua. A escrita da store fica na sessão.
 
@@ -479,23 +524,29 @@ A divisão abaixo inclui responsabilidades previstas para os marcos posteriores.
 
 Escolher uma nação para jogar é comando persistente; clicar em um país para inspecioná-lo é estado visual. O mesmo vale para um orçamento em edição (formulário) versus orçamento aprovado (motor). Não persistir automaticamente toda a interface junto com a partida. Preferências visuais podem ganhar armazenamento próprio se houver necessidade.
 
-### 10.3 Telas iniciais implementadas em P1.2-03
+### 10.3 Telas e ciclo de vida
 
 ```text
 App
 ├── MainMenu
 ├── NewGame
+├── LoadGame → SaveSlots
 └── GameShell
+    ├── TimeControls → GameDate
+    ├── SaveGameDialog → SaveSlots
+    ├── Confirmação de saída
     └── WorldScreen
 ```
 
-`App` renderiza uma tela por vez usando a união `Screen`, com estados de menu, configuração e partida ativa. A configuração distingue formulário disponível, inicialização e falha. A navegação é local ao React e os eventos são passados por props. Na troca de tela, o foco vai para o título principal para orientar a leitura e a navegação por teclado.
+`App` renderiza uma tela por vez usando a união `Screen`, com estados de menu, configuração, carregamento e partida ativa. A configuração distingue formulário disponível, inicialização e falha. A tela de carregamento distingue a consulta da lista das operações pendentes de carga e exclusão. O `GameFlow` controla as transições e os eventos são passados por props. Na troca de tela, o foco vai para o título principal para orientar a leitura e a navegação por teclado.
 
 `NewGame` controla o modo da seed e o texto digitado via `useState`. Uma seed manual vazia é rejeitada pelo formulário. Qualquer texto não vazio é entregue literalmente ao motor, inclusive espaços, caixa e acentos. No modo aleatório, o controlador usa `crypto.getRandomValues` para criar 16 dígitos hexadecimais apenas ao submeter. O formulário lê as dimensões, a contagem de hexágonos, os países e o alvo de água da configuração existente.
 
-**Ciclo de vida.** `App` cria o controlador `gameFlow` em um efeito e guarda a instância em `useRef`. O efeito só instala o controlador. A submissão faz a composição `createLocalEngine(seed)` → `createGameSession(port)` e publica a partida após a primeira leitura. O controlador bloqueia submissões concorrentes e o retorno ao menu enquanto aguarda a inicialização. A geração do mundo é síncrona na thread principal. Em StrictMode, o ciclo inicial extra de setup e cleanup ocorre antes de uma submissão, quando ainda não há sessão. Retornar ao menu encerra a sessão ativa. Desmontar o `App` encerra o controlador e libera a sessão ativa ou descarta a sessão que vier a concluir depois.
+**Ciclo de vida.** Um efeito de `App` cria o `GameFlow`, o coordenador de saves e uma instância compartilhada de `SaveRepository`. O repositório abre o banco sob demanda. O cleanup descarta o controlador antes do repositório, inclusive no ciclo extra do StrictMode. A composição cria ou restaura o motor local, aguarda a sessão e cria um relógio vinculado a ela antes de publicar a partida. O controlador bloqueia operações concorrentes de gravação, carga e exclusão antes da próxima renderização. Respostas tardias são descartadas quando a tela ou a solicitação mudou. Ao voltar ao menu ou desmontar o `App`, o controlador descarta o relógio antes da sessão. Se a sessão concluir a abertura depois do fim do controlador, ela é descartada antes da criação do relógio.
 
 **Leitura e falhas.** `GameShell` usa `useGameSessionSnapshot(session)`, que passa `subscribe` e `getSnapshot` diretamente a `useSyncExternalStore`. O React cuida da desinscrição na desmontagem. `WorldScreen` recebe o snapshot e um callback de escolha enquanto a sessão está operacional. A tela passa a geografia ao mapa, coordena a inspeção visual e indica o estado da escolha da nação. O formulário preserva a seed e o diagnóstico da falha de geração para permitir uma nova tentativa. Em uma falha da sessão, `GameShell` identifica os dados como o último snapshot confirmado e oferece o retorno ao menu.
+
+**Controles temporais.** `GameShell` passa `game.date` e o relógio a `TimeControls`. O componente usa `useSyncExternalStore` para ler o modo do relógio, a velocidade e o aviso de avanço ainda em conclusão após uma pausa. A projeção conserva sua referência enquanto esses dados forem iguais. `GameDate` formata os campos gregorianos em português sem conversão para horário local. Somente o estado do relógio é anunciado em uma região de status. O Canvas recebe a mesma geografia a cada revisão temporal, e seus efeitos dependem da geografia, do modo e da inspeção.
 
 **Direção visual provisória.** Os tokens em `src/ui/styles/global.css` definem tema escuro azulado, destaque dourado, tipografia de sistema e o azul de referência do oceano `#245577`. Os CSS Modules definem as telas, com painéis que se empilham em janelas estreitas. O globo abstrato do menu é uma ilustração local em SVG.
 
@@ -584,31 +635,90 @@ Os testes puros verificam paletas, adjacência, arestas únicas, ilhas, inspeç�
 
 ## 12. Persistência local e compatibilidade
 
-Esta seção descreve o desenho previsto para P1.3. A exportação de estado implementada em P1.2 fornece uma cópia serializável em memória.
+### 12.1 Envelope e restauração em memória
 
-IndexedDB armazena objetos estruturados por chave no navegador, sem servidor. Criar repositório simples com store `saves`, chave `id` e índice por `updatedAt` se necessário. Operações propostas: `list`, `get`, `put`, `delete`. IDs e timestamps de slots podem vir do ambiente real porque não influenciam a simulação. Distinguir versão do banco IndexedDB (estrutura de object stores) de versão do formato do save (conteúdo de jogo).
+`SaveEnvelope`, em `src/application/saves/saveEnvelope.ts`, representa uma partida exportada com metadados de slot. Os contratos públicos são `createSaveEnvelope(state, metadata)`, `validateSaveEnvelope(input: unknown)` e `restoreSave(input: unknown)`. Os dois primeiros retornam um envelope próprio e avisos geográficos. O terceiro retorna um motor novo e avisos. Todos retornam falhas esperadas com `ok: false`, código, caminho e mensagem.
 
 ```ts
 interface SaveEnvelope {
-  id: string;
-  name: string;
-  createdAt: string; // relógio real, apenas metadado
-  updatedAt: string;
-  saveFormatVersion: number;
-  engineVersion: string;
-  generatorVersion: string;
-  rulesVersion: string;
-  state: GameState;
+  id: string
+  name: string
+  createdAt: string
+  updatedAt: string
+  saveFormatVersion: 1
+  engineVersion: string
+  generatorVersion: string
+  rulesVersion: string
+  state: GameState
 }
 ```
 
-Salvar um estado exportado em fronteira consistente da fila; gravar envelope inteiro em uma transação IndexedDB. Só indicar sucesso após conclusão da transação. Manter save anterior se a operação abortar. Carregar: ler → validar envelope, versões e invariantes → migrar cópia se houver caminho testado → construir nova instância → trocar sessão apenas se sucesso. Se versão incompatível, informar e preservar original. Não persistir timers, funções, conexões IndexedDB, refs React ou Canvas. Persistir estado RNG, data, modo, campanha, pesquisas, marcadores de efeitos aplicados e demais módulos implementados. Salvar/carregar não dispara novos sorteios nem repete ticks.
+| Versão | Valor reconhecido | Responsabilidade |
+| --- | --- | --- |
+| Formato do save | `saveFormatVersion: 1` | Estrutura do envelope |
+| Schema da partida | `state.schemaVersion: 2` | Campos autoritativos do motor |
+| Motor | `engineVersion: "0.0.0"` | Implementação do motor |
+| Gerador | `generatorVersion: "terrain-1.territory-1.province-1.identity-1"` | Versões existentes de terreno, território, províncias e identidades |
+| Regras | `rulesVersion: "1"` | Calendário, comandos e regras atuais |
+| Banco IndexedDB | Versão estrutural `1` | Estrutura de stores e índices, independente do conteúdo do save |
 
-P1: save manual e lista de slots. Autosave após eventos importantes/intervalos controlados pode entrar depois; não salvar a cada frame. Se erro de quota ou armazenamento indisponível, manter jogo em memória e informar falha. IndexedDB é associado à origem (incluindo porta); manter URL local estável, por exemplo `localhost:5173`, para evitar aparentes perdas ao trocar de porta ou perfil de navegador. Não confundir persistência local com backup durável. Exportar/importar JSON com validação é melhoria futura útil. Não usar múltiplas abas editando a mesma partida simultaneamente no MVP; informar essa limitação e, se necessário, detectar conflito de revisão antes de sobrescrever.
+A versão agregada é calculada a partir das constantes dos quatro estágios em `src/engine/version.ts`, junto das versões do motor e das regras. A rotina aceita somente a combinação da tabela. Migração depende de um caminho explícito e testado em entrega futura.
+
+Cada versão acompanha o contrato correspondente. A forma do envelope e a codificação dos metadados pertencem ao formato. Mudanças nos campos ou nas invariantes obrigatórias de `GameState` pertencem ao schema. Uma incompatibilidade de implementação pertence à versão do motor. Mudanças nos resultados da geração para as mesmas entradas pertencem às versões dos estágios do gerador. Mudanças no resultado da simulação para os mesmos comandos pertencem à versão das regras. Algoritmo, sequência e interpretação do contador têm versão própria no PRNG. A versão estrutural do IndexedDB acompanha alterações na store, na chave ou nos índices.
+
+O ID aceita de 1 a 64 caracteres ASCII entre letras, dígitos, hífen e sublinhado. O nome aceita até 100 unidades UTF-16, exige texto além de espaços e preserva o conteúdo fornecido. Os dois timestamps são explícitos, canônicos em UTC, no formato `YYYY-MM-DDTHH:mm:ss.sssZ`. `updatedAt` deve ser igual ou posterior a `createdAt`. A criação recebe os metadados do chamador.
+
+A leitura verifica as versões antes de validar o conteúdo autoritativo. Para versões reconhecidas, exige os campos definidos e rejeita campos extras também em configuração, RNG e registros da geografia. Só são consideradas propriedades próprias, enumeráveis e de dados. São recusados getters, tipos sem representação JSON estável, ciclos, arrays esparsos e valores fora dos domínios. Entradas válidas podem ser congeladas ou ter protótipo nulo. A fronteira foi projetada para dados serializados. A validação não garante autenticidade do conteúdo nem isola objetos JavaScript hostis arbitrários.
+
+| Diagnóstico | Condição |
+| --- | --- |
+| `invalid-envelope` | Estrutura, tipo de versão ou metadado inválido |
+| `incompatible-save-format` | Versão do formato diferente da reconhecida |
+| `incompatible-engine-version` | Versão do motor incompatível |
+| `incompatible-generator-version` | Versão do gerador incompatível |
+| `incompatible-rules-version` | Versão das regras incompatível |
+| `incompatible-state-schema` | Schema do estado incompatível |
+| `invalid-state` | Estado incompatível com o schema ou com suas invariantes |
+
+A validação do PRNG inclui o caminho `$.state.rngState`. Sua mensagem distingue algoritmo ou versão incompatível de contador fora do intervalo inteiro de 32 bits. A versão estrutural maior do IndexedDB é reportada pelo repositório como `database-version`, separadamente do diagnóstico de um envelope.
+
+O formato preserva o estado autoritativo. Data, indicadores, câmera, inspeção, relógio, listeners e operações pendentes ficam fora do envelope. A restauração valida o cabeçalho e delega o estado a `restoreGame` em uma única passagem de validação e cópia geográfica. Uma rejeição preserva o conteúdo recebido e a sessão de origem.
+
+### 12.2 Repositório IndexedDB em P1.3-04
+
+`SaveRepository`, em `src/application/ports/saveRepository.ts`, define operações assíncronas independentes do navegador. `createIndexedDbSaveRepository()`, em `src/infrastructure/persistence/indexedDbSaveRepository.ts`, fornece a implementação nativa. A configuração padrão usa o banco `simulador-de-nacoes`, versão estrutural `1`, uma object store `saves` com chave primária `id` e envelopes completos por registro.
+
+| Operação | Transação | Resultado |
+| --- | --- | --- |
+| `list()` | `readonly`, cursor | Metadados, versões, avisos e validade. Projeta seed, data lógica e nome da nação nos slots válidos. Os válidos vêm por data de atualização decrescente e, em empate, por ID ascendente. Os defeituosos vêm depois, pela ordem das chaves físicas do cursor, com `invalid` ou `incompatible` e seu diagnóstico. |
+| `get(key)` | `readonly` | `found` com envelope validado e avisos, `not-found`, `invalid` ou `incompatible`. |
+| `put(envelope, mode?)` | `readwrite` | Valida e copia o envelope antes de aguardar o banco. Devolve `stored` após confirmação da transação. O padrão `upsert` insere ou atualiza. `create` faz inserção exclusiva e devolve `occupied` em colisão. `{ replace: metadadosEsperados }` exige um registro válido e com o mesmo nome, criação e atualização dentro da transação. Preserva `createdAt` e impede regressão de `updatedAt`. Pode devolver `not-found`, `occupied`, `invalid` ou `incompatible`. |
+| `delete(key)` | `readwrite` | Verifica a existência e remove exclusivamente a chave solicitada na mesma transação. Devolve `deleted` ou `not-found`. |
+| `dispose()` | — | Encerra a instância. Transações já iniciadas podem terminar. |
+
+O cursor lê os envelopes para validar o conteúdo, sem publicar a geografia na listagem nem construir motores. Chaves físicas mantêm registros defeituosos localizáveis e excluíveis mesmo quando o ID do envelope é inválido. Ler e listar preservam o conteúdo bruto. Cada leitura válida entrega uma cópia independente.
+
+Os handlers são instalados antes dos pedidos. A operação aguarda `complete` da transação, e um `success` individual apenas disponibiliza o resultado do pedido. `abort` reverte a gravação inteira e preserva o registro anterior. Falhas de abertura ou transação rejeitam a Promise com `SaveStorageError`, código, mensagem em português e, quando disponível, a causa original. Isso cobre indisponibilidade, permissão negada, bloqueio, versão ou estrutura incompatível, chave inválida, cota, cópia, aborto e falhas de conexão ou transação. Conteúdo inválido ou incompatível volta como resultado discriminado do domínio do save. [Evento de confirmação da transação no MDN](https://developer.mozilla.org/en-US/docs/Web/API/IDBTransaction/complete_event)
+
+Cada instância abre a conexão sob demanda e compartilha uma única tentativa entre operações concorrentes. Erros deixam a instância livre para tentar novamente. Um evento `blocked` rejeita imediatamente com `open-blocked`. Se a fila nativa ficar sem eventos, a espera da API tem prazo inicial de cinco segundos e retorna `open-timeout`. Chamadas feitas enquanto o pedido abandonado ainda está na fila recebem a mesma rejeição. Se ele concluir tarde, a conexão é fechada. Caso uma atualização de estrutura se inicie para um pedido abandonado, ela é abortada. `versionchange` libera a conexão, e `close` inesperado deixa a próxima operação tentar reabrir. Um banco estruturalmente mais recente permanece intacto e produz `database-version`. O descarte idempotente rejeita operações novas e as que aguardam abertura. [Ciclo de conexão do IndexedDB](https://www.w3.org/TR/IndexedDB-3/#opening-a-database-connection)
+
+O IndexedDB pertence à origem, dada por protocolo, host e porta. Recomenda-se usar sempre `http://localhost:5173` no desenvolvimento. `127.0.0.1`, outra porta e outro protocolo selecionam origens diferentes. Os dados locais dependem do perfil e do navegador, e podem ser removidos pelas configurações do site. Sincronização entre abas, backup e nuvem ficam fora do escopo.
+
+### 12.3 Salvamento manual e carregamento em P1.3-05
+
+`GameFlow` pausa o relógio de forma síncrona ao abrir **Salvar partida**. Enquanto o diálogo estiver aberto, a interface bloqueia reprodução, escolha de nação e saída. É possível gravar antes da escolha da nação. Ao confirmar uma gravação, `SaveCoordinator` solicita `GameSession.exportState()`. A fila inclui qualquer avanço já solicitado e fornece o estado autoritativo completo, com RNG. A sessão permanece pausada ao fechar o diálogo, inclusive após cancelar. A saída da partida também pausa e pede confirmação sobre a perda de alterações em memória.
+
+O formulário possui o nome em edição e a confirmação de sobrescrita. O novo slot usa `crypto.randomUUID()` e inserção exclusiva. A composição fornece timestamps UTC com milissegundos. Uma atualização confirmada consulta novamente o slot, preserva ID e `createdAt` e usa o maior valor entre o horário atual e o `updatedAt` anterior. A gravação só é anunciada após `stored`. Uma falha na atualização posterior da lista tem mensagem própria. O diálogo usa a modalidade nativa para conter o foco e devolvê-lo ao controle que abriu a operação.
+
+**Carregar partida** está disponível no menu. A lista mostra a data do mundo e a última gravação real separadamente. Ao confirmar a carga, o coordenador consulta novamente o registro e solicita `restoreLocalEngineFromSave`. O controlador cria uma nova sessão e um relógio pausado em 1×, então publica a partida. O mapa abre enquadrado no modo político. Em falha de composição, a sessão ou porta criada é liberada e a tela de slots continua disponível.
+
+A exclusão exige confirmação e usa a chave física do registro. A tela aguarda o resultado da transação antes de atualizar a lista. Registros inválidos e incompatíveis permanecem identificados e podem ser excluídos. Os erros de armazenamento são traduzidos para mensagens curtas, com nova tentativa pela interface quando aplicável. Uma falha autoritativa desabilita o salvamento. Autosave, sincronização entre abas, migração automática e importação ou exportação de arquivos pela interface ficam fora desta entrega.
+
+Na revisão P1.3-06, uma confirmação de sobrescrita antiga pôde substituir um save mais recente que conservava a mesma criação. O coordenador compara `name`, `createdAt` e `updatedAt` com o slot exibido. O repositório repete a verificação na mesma transação `readwrite` que grava. Ao detectar a mudança, a interface pede uma atualização da lista. Uma alteração que preserve os três campos pode passar despercebida. Se houver suporte a edição concorrente ou múltiplas abas no futuro, avaliar uma versão explícita do registro para condicionar a escrita.
 
 ## 13. Web Workers e desempenho
 
-A P1.2 usa o adaptador local e mede a interação com o mapa. A latência de ticks será avaliada quando houver avanço temporal. A partir de P2, um Worker poderá hospedar o mesmo motor se medições identificarem impacto na responsividade. Nesse desenho, a UI e IndexedDB ficam na thread principal e a instância autoritativa fica no Worker.
+A execução atual usa o adaptador local. A P1.2 mede a interação com o mapa e a P1.3-02 verifica o relógio durante essa interação. A partir de P2, um Worker poderá hospedar o mesmo motor se medições identificarem impacto na responsividade. Nesse desenho, a UI e IndexedDB ficam na thread principal e a instância autoritativa fica no Worker.
 
 O protocolo futuro usa mensagens tipadas com `requestId`, `sessionId`, tipo e payload: `init`, `restore`, `dispatch`, `snapshot`, `export`, `dispose`. Respostas correlacionadas retornam resultado, revisão, estado ou erro. Processar mensagens em ordem, aceitar uma operação por vez; ignorar mensagens de sessões antigas após troca. Dados precisam ser compatíveis com structured clone; não transmitir funções ou classes com comportamento. O adaptador traduz mensagens para `EnginePort`. Uma resposta por lote de avanço é suficiente; não enviar cada hexágono a cada frame. `new Worker(new URL('./simulation.worker.ts', import.meta.url), { type: 'module' })` é um padrão suportado pelo Vite. Medir custo de cópia antes de introduzir transferables, buffers ou memória compartilhada. Evitar `SharedArrayBuffer` no MVP.
 
@@ -633,6 +743,45 @@ O roteiro visual percorreu cinco tamanhos de janela, de 390 × 740 a 1920 × 108
 
 Em 20 ciclos com seeds variadas e repetidas, houve uma sessão e um Canvas ativos por partida, 20 descartes de adaptador e 40 inscrições/desinscrições da store devido ao ciclo extra de StrictMode. O balanço final ficou em zero para listeners do Canvas, ResizeObservers, listeners de matchMedia e frames pendentes. Houve 21 cancelamentos de frames. A captura em andamento deixou de existir ao remover o Canvas. A fixture também verificou cancelamento de gesto durante resize e descarte de operação de escolha pendente. As APIs de medição de heap consultadas não estavam disponíveis no Firefox usado. Os contadores verificam o ciclo de vida no ensaio, sem demonstrar ausência geral de vazamentos.
 
+### 13.2 Medição do relógio em P1.3-02
+
+O roteiro da seed `0` no Firefox 161.0.1 com Vite e StrictMode usou instrumentação temporária no adaptador do relógio e no Canvas. Em 3,169 s a 10×, sem interações com o mapa, 30 comandos avançaram 30 dias. Os máximos observados foram um timer futuro e uma operação temporal em andamento. Houve zero desenhos do Canvas e zero reconstruções da projeção nessa janela.
+
+Na etapa de exploração simultânea a 10×, cinco comandos avançaram cinco dias durante a troca de modo, seleção de Celseena, zoom, arraste e redimensionamento de 1440 × 1000 para 1250 × 960. Houve 12 desenhos e nenhuma reconstrução da projeção. O Canvas e a referência geográfica foram preservados, assim como o centro observado, 156% de zoom e o destaque do hexágono `hex:199` após o resize. A amostra cobre o calendário atual. O custo das regras econômicas será medido quando elas integrarem os ticks.
+
+### 13.3 Medição da exportação e restauração em P1.3-03
+
+Node.js 26.14.0, Linux x86-64, Intel Core i5-7200U, seeds `0`, `32`, `64` e `4`, com 768 hexágonos por mundo. Após cinco anos lógicos houve dez aquecimentos e 30 amostras por seed e operação. A medição usou `performance.now()` em operações síncronas com dados em memória. A desserialização do JSON ficou fora dos tempos de validação e restauração.
+
+| Operação | Mediana (ms) | P95 (ms) |
+| --- | ---: | ---: |
+| Exportação do motor, com cópia profunda | 0,061 | 0,130 |
+| Criação do envelope | 3,858 | 6,802 |
+| Validação do envelope já interpretado | 3,874 | 6,393 |
+| Restauração completa pelo envelope | 4,086 | 6,917 |
+| Validação e cópia do estado pela API do motor | 3,886 | 6,049 |
+| Verificação estrutural e cópia do mundo isoladas | 2,677 | 4,374 |
+| Cálculo isolado dos indicadores territoriais | 0,107 | 0,203 |
+
+Os tempos isolados ajudam a identificar o trabalho executado e variam entre amostras. A restauração completa inclui a criação do motor, o congelamento e a montagem do snapshot. Em JSON compacto UTF-8, os estados ocuparam de 73.906 a 73.920 bytes e os envelopes de 74.159 a 74.173 bytes. Na seed `0`, foram 73.920 e 74.173 bytes respectivamente. A medição serve de referência desta implementação, sem limiar obrigatório.
+
+### 13.4 Medição do IndexedDB em P1.3-04
+
+Firefox 161.0.1 headless em perfil temporário, Vite em `http://127.0.0.1:5196`, Linux x86-64 e Intel Core i5-7200U. A fixture usou as seeds `0`, `32`, `64` e `4`, cada uma com 768 hexágonos, para cinco aquecimentos e 25 amostras por operação. A abertura foi medida de `indexedDB.open` até o evento nativo de sucesso. As demais operações foram medidas pela Promise pública, com a conexão já aberta. Criação de envelope e serialização JSON ficaram fora dessas medições.
+
+| Operação | Mediana (ms) | P95 (ms) |
+| --- | ---: | ---: |
+| Abertura de banco novo | 59 | 78 |
+| Abertura de banco existente | 11 | 11 |
+| Gravação confirmada | 7 | 13 |
+| Atualização confirmada | 10 | 14 |
+| Leitura e validação | 6 | 8 |
+| Listagem de quatro saves | 22 | 27 |
+| Exclusão confirmada | 1 | 2 |
+| Validação isolada de um envelope | 4 | 8 |
+
+Gravação, atualização, leitura e listagem incluem a validação aplicada pelo repositório. A validação isolada foi medida à parte e ajuda a entender o custo da inspeção de conteúdo na listagem. As amostras verificam o comportamento local da implementação, sem limiares de desempenho ou estimativa do espaço em disco.
+
 ## 14. Testes e critérios de conclusão
 
 Vitest executa os testes headless com o motor real e sem JSDOM. `tsc -b` verifica os projetos separadamente da transformação do Vite. `npm run typecheck:engine` verifica o motor com ES2023, sem bibliotecas de navegador ou tipos de Node.js. O ESLint verifica estilo e restringe as importações do motor à própria camada. As fixtures de Canvas rodam no navegador com o Vite e complementam o roteiro na aplicação real.
@@ -642,8 +791,11 @@ Vitest executa os testes headless com o motor real e sem JSDOM. `tsc -b` verific
 | Unitário | RNG, conversão hexagonal, vizinhança, calendário, validadores, fórmulas isoladas |
 | Invariantes de geração | Várias seeds, 8 países, capitais terrestres, propriedade única, províncias conectadas |
 | Integração do motor | Mesmos comandos + seed geram mesmo estado; comando inválido não muda RNG/estado; pausa respeitada |
+| Relógio da aplicação | Tempo e agendamento controlados, frações, velocidades, visibilidade, operação pendente, falhas e descarte |
+| Restauração em memória | Fronteira da fila, versões, geografia válida, snapshot reconstruído e PRNG preservado |
 | Eleições P3 | Oito semanas, três ações, dois debates, votos somam 100%, pesquisas estáveis, mundo congelado |
-| Persistência | Round-trip de save, data/RNG/revisão preservados, continuar produz sequência idêntica, save inválido não destrói anterior |
+| Persistência | Ciclo de abertura e operações nativas em banco isolado, recarga, reinício, round-trip, continuidade e preservação do registro após abort |
+| Interface de slots | Fila e pausa antes de salvar, confirmação de gravação, composição da sessão restaurada, cancelamento, navegação e descarte de respostas tardias |
 | Política/recursos M1/M2 | Cadeiras preservadas, autoridade, liderança permanente, reservas não negativas, efeitos de rota únicos |
 | IA | Ação sem autoridade/orçamento rejeitada, diversidade de decisões, reprodutibilidade |
 | Longa duração P2+ | Simular várias seeds por 10/50/100 anos; finitude, limites, recuperação e logs de problemas |
@@ -651,7 +803,35 @@ Vitest executa os testes headless com o motor real e sem JSDOM. `tsc -b` verific
 
 Fixtures pequenas e seeds fixas para falhas reproduzíveis. Testes de propriedades simples podem iterar centenas de seeds sem biblioteca adicional. Comparar snapshots sem timestamps reais, que não pertencem à simulação. Aumentar testes a cada módulo. O objetivo é detectar problemas antes de integrar outros sistemas; testes não demonstram diversão nem substituem partidas manuais.
 
-`npm run check` executa lint, typecheck, testes e build. A consolidação da P1.2 passou com 317 testes do Vitest e os dez hashes geográficos de referência. As 46 verificações das fixtures foram repetidas separadamente no Firefox 161.0.1 headless. A lista de scripts e a execução local estão no [README.md](README.md#executar-localmente).
+`npm run check` executa lint, typecheck, testes e build. P1.3-03 passou com 497 testes do Vitest, preservando os dez hashes geográficos de referência e os testes do relógio. As 46 verificações das fixtures passaram no Firefox 161.0.1 headless. Nas seeds `0`, `32` e `64`, restaurar em 01/01/2035 e continuar até 01/01/2040 produziu o mesmo `GameState` de uma partida contínua, com dia 3.652 e revisão 119. A seed `4` preservou seu aviso legítimo de potencial de materiais. A lista de scripts e a execução local estão no [README.md](README.md#executar-localmente).
+
+Na P1.3-04, `npm run check` passou com 510 testes, incluindo 13 novos testes Vitest sobre abertura, prazo, descarte, validação antes de gravar e tradução de erros. A fixture `tests/ui/saveRepository.browser.html` passou em 25 verificações nativas no Firefox, além da preparação do save, da verificação após recarregar, da verificação em outro processo do Firefox com o mesmo perfil e da remoção do banco isolado. O save de persistência manteve o dia 1.826 e a revisão 60. A fixture verificou rollback real após sucesso individual da gravação, preservação de registros inválidos, bloqueio nativo e rejeição de uma versão estrutural mais recente. As seeds `0`, `32`, `64` e `4` preservaram o estado completo e a igualdade após mais 45 dias com os mesmos comandos.
+
+Na P1.3-05, os 16 novos testes de integração controlam as respostas do repositório e usam o motor, a sessão e o relógio reais. No Firefox 161.0.1 em perfil isolado, passaram as 46 verificações de mapa e as 25 verificações nativas de IndexedDB. O roteiro pela interface com StrictMode comparou o estado autoritativo integral ao recarregar a página e ao abrir um novo processo do Firefox na mesma origem e no mesmo perfil. A seed `0` foi restaurada com Arraélia no dia 5, revisão 6, e depois no dia 9, revisão 10, após sobrescrita confirmada. A seed `4` restaurou dia e revisão zero, sem nação, com um aviso geográfico válido. O roteiro cobriu teclado e foco, cinco resoluções na lista, cancelamentos, resposta tardia de listagem, registro removido após listagem, incompatibilidade e exclusão com chave numérica. Uma colisão de ID e um abort nativo durante sobrescrita preservaram o registro anterior. O console ficou sem erros.
+
+### 14.1 Auditoria da fundação na P1.3-06
+
+O Vitest passou com 529 casos, incluindo os 526 de referência, os 23 testes do relógio e os dez hashes geográficos. A revisão do grafo de imports de 69 módulos TypeScript confirmou as fronteiras de camada e a ausência de ciclos, inclusive nos imports de tipos. O typecheck isolado usa ES2023 para validar o motor sem DOM.
+
+As verificações de corrupção em memória incluem campos ausentes e extras, seed, configuração e referências geográficas, combinações impossíveis de dia e revisão, PRNG, valores não serializáveis, ciclos e accessors. A restauração rejeita as cópias alteradas sem publicar um motor, regerar o mundo ou modificar a entrada. A fase `audit` da fixture IndexedDB adiciona nove registros defeituosos de teste, incluindo incompatibilidades independentes de formato, schema, motor, gerador, regras e PRNG, além de dimensões e hexágonos ausentes ou duplicados. A leitura e a listagem preservam o registro bruto. O roteiro pela interface mostra os diagnósticos e mantém a exclusão explícita.
+
+No Firefox 161.0.1, passaram as 46 verificações de mapa e as 25 nativas de IndexedDB. Na fase ampliada, um abort nativo injetado após o sucesso do pedido em cada uma das quatro operações de sobrescrita, leitura, listagem e exclusão impediu o sucesso da transação. O teste comparou o envelope integral antes e depois da sobrescrita abortada. Também comprovou preservação após colisão de ID, gravação inválida, tentativa de sobrescrita obsoleta e exclusão de outro slot. A fixture nativa cobre banco bloqueado e estrutura superior. A conexão fechada rejeitou um pedido real e reabriu após a simulação do evento de encerramento inesperado. Indisponibilidade, permissão, timeout, cota, falha de composição e falha de listagem após gravação confirmada foram exercitados com dependências controladas.
+
+Com motor, sessão e IndexedDB reais, as seeds `0`, `32`, `64` e `4` foram comparadas com partidas contínuas. Cada partida interrompida gravou e restaurou nos dias 730, 1.826 e 2.922. Todas chegaram a **01/01/2040, dia 3.652 e revisão 121** com igualdade integral do estado, da data e dos indicadores territoriais. O aviso legítimo da seed `4` foi preservado. Os estados finais serializados em JSON ocuparam de 73.907 a 73.921 bytes, sem medir ocupação no disco. Também foi gravado e restaurado o dia 2.910.981, **31/12/9999**. O relógio ficou bloqueado sem agendamento e o avanço adicional foi rejeitado com snapshot e revisão intactos. Esses ensaios cobrem as regras existentes.
+
+O roteiro da aplicação em StrictMode exerceu teclado, foco visível, contenção e restauração do foco modal, cinco resoluções da lista, respostas tardias, cancelamentos e confirmações. Após recarregar e reiniciar o Firefox com o mesmo perfil isolado e a mesma origem, o save de Arraélia manteve dia 9, revisão 10, nação, configuração, geografia e RNG. O relógio voltou pausado em 1×, sem agendar timers ou despachar avanços, com mapa enquadrado no modo político. A seed `4` restaurou sem nação escolhida. A amostra de 10× registrou 30 comandos e 30 dias, zero desenhos induzidos pelo calendário, zero projeções novas, até um timer e um avanço pendente. A troca real de aba, a pausa e a exploração concomitante do mapa também passaram.
+
+Vinte ciclos instrumentados variaram criação, reprodução, pausa, gravação, retorno, carregamento e recriação com seeds iguais e diferentes. O pico foi de uma sessão, um relógio, um timer, um avanço pendente e uma conexão do repositório. Após cada saída, os contadores de sessão, relógio, adaptador, inscrições, listener de visibilidade, Canvas e frames voltaram a zero. A ordem de descarte foi relógio, sessão e adaptador. A conexão do repositório foi liberada no unmount do `App`. Nenhum callback temporal tardio foi observado. Esses contadores cobrem os recursos instrumentados. Heap, apresentação de frames, troca de DPR entre monitores físicos e auditoria assistiva completa seguem como verificações complementares.
+
+No WebKitGTK 2.52.6, o MiniBrowser instalado passou nas 25 verificações nativas de IndexedDB. O roteiro complementar pela interface salvou Arraélia no dia 3, revisão 4. Após recarregar, comparou o estado completo, conferiu o relógio pausado a 1× e excluiu o slot mediante confirmação.
+
+### 14.2 Verificações de encerramento
+
+Na consolidação, `npm run check` voltou a passar com 529 testes, incluindo 23 do relógio e os dez hashes geográficos originais. A execução direcionada ampliada passou com 260 testes de calendário, avanço, relógio, restauração, regressão geográfica, persistência, concorrência e fluxo de sessões. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`.
+
+Foram reexecutadas no Firefox 161.0.1 as 46 verificações do mapa e as fases `suite` (25 verificações), `audit`, `prepare`, `verify` e `cleanup` da fixture IndexedDB. Em perfis isolados, os roteiros de interface repetiram troca real de aba, navegação por teclado, gravação, cancelamento, sobrescrita, exclusão, recarga e reinício normal do navegador. A restauração manteve o dia 9 e a revisão 10, com zero timers e zero avanços antes de retomar. No WebKitGTK 2.52.6 foram repetidas as 25 verificações nativas e o roteiro complementar de salvar, recarregar e excluir.
+
+A fase `audit` repetiu as quatro seeds e confirmou igualdade no dia 3.652, revisão 121, após três restaurações por seed. Verificou também o limite de 31/12/9999, a preservação de registros inválidos e incompatíveis e o rollback de solicitações em transações reais. Cota e falhas de ambiente seguem cobertas pelos testes controlados. Na nova observação instrumentada, os 20 ciclos terminaram com saldo zero dos recursos de sessão após cada saída, e a conexão foi liberada na desmontagem da aplicação. A amostra de 30 avanços em 10× registrou zero redesenhos causados pelo calendário. As medições de latência das seções 13.1 a 13.4 pertencem aos respectivos marcos.
 
 ## 15. Implementação incremental
 
@@ -681,11 +861,12 @@ P1 não é ainda o jogo completo, mas entrega explorável. A primeira prioridade
 | Decisão | Situação |
 | --- | --- |
 | React + motor independente em TS | Aprovada pelo proprietário |
-| Canvas 2D + IndexedDB | Acordadas no GDD. Canvas entregue na P1.2 e IndexedDB previsto para P1.3 |
-| Vite, Vitest, CSS Modules, monólito modular, sessão local e store externa | Em uso na versão consolidada da P1.2 |
+| Canvas 2D + IndexedDB | Canvas entregue na P1.2 e persistência local entregue na P1.3 |
+| Vite, Vitest, CSS Modules, monólito modular, sessão local e store externa | Em uso na fundação P1 |
 | Worker dedicado | Adiado até medição; contrato de execução preparado |
 | Coordenadas axial/odd-r, pointy-top, PRNG e geração de água/províncias | Implementados e validados na P1.1 |
-| Calendário exato e relação entre tempo real e dias | Definir na P1.3 |
+| Calendário gregoriano e origem fictícia em 01/01/2030 | Implementados na P1.3-01 |
+| Relação entre tempo real e dias, pausa e aba oculta | Implementadas na P1.3-02 |
 | Ordem econômica, unidades e fórmulas definitivas | Refinar em P2 e `BALANCING.md` |
 | Regimes, contabilidade de comércio, efeitos e penalidades | Conforme GDD e marcos respectivos; especificar antes de implementar |
 | Versões de Node/dependências e comandos | Registrados em `.nvmrc`, `package-lock.json` e `README.md` |

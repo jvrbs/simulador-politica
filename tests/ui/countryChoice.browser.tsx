@@ -5,6 +5,7 @@ import type { EnginePort } from '../../src/application/ports/enginePort.ts'
 import { createGameSession } from '../../src/application/session/gameSession.ts'
 import type { GameSession } from '../../src/application/session/gameSession.ts'
 import type { GameCommand } from '../../src/engine/core/game.ts'
+import { createBrowserSimulationClock } from '../../src/infrastructure/clock/browserSimulationClock.ts'
 import { createLocalEngine } from '../../src/infrastructure/engine/localEngineAdapter.ts'
 import { GameShell } from '../../src/ui/screens/GameShell.tsx'
 
@@ -32,6 +33,7 @@ export async function runCountryChoiceChecks() {
   globalThis.document.body.append(host)
   const root = createRoot(host)
   let active: GameSession | undefined
+  let activeClock: ReturnType<typeof createBrowserSimulationClock> | undefined
 
   async function settle() {
     await new Promise<void>((resolve) => globalThis.requestAnimationFrame(() => resolve()))
@@ -39,10 +41,14 @@ export async function runCountryChoiceChecks() {
   }
 
   async function mount(port: EnginePort) {
+    activeClock?.dispose()
     active?.dispose()
     const session = await createGameSession(port)
+    const clock = createBrowserSimulationClock(session)
     active = session
-    flushSync(() => root.render(<StrictMode><GameShell session={session} onExit={() => {
+    activeClock = clock
+    flushSync(() => root.render(<StrictMode><GameShell session={session} clock={clock} onExit={() => {
+      clock.dispose()
       session.dispose()
       root.render(null)
     }} /></StrictMode>))
@@ -119,7 +125,9 @@ export async function runCountryChoiceChecks() {
 
     await click('Jogar com Arraélia')
     await click('Confirmar escolha', true)
-    const confirmed = calls[0]?.countryId
+    const confirmedCommand = calls[0]
+    if (confirmedCommand?.type !== 'choose-country') throw new Error('Comando de escolha ausente.')
+    const confirmed = confirmedCommand.countryId
     check(calls.length === 1 && confirmed === before.world.countries[confirmed]?.id
       && before.world.countries[confirmed]?.name === 'Arraélia', 'Dois cliques na confirmação enviam apenas o ID da nação exibida.')
     check(has('Confirmando Arraélia') && !findButton('Jogar com') && session.getSnapshot() === initial, 'Enquanto aguarda, a UI informa qual país foi enviado e preserva o snapshot publicado.')
@@ -195,6 +203,7 @@ export async function runCountryChoiceChecks() {
     'Encerrar durante a operação isola a nova partida de resultados tardios.')
     return { passed: checks.length, checks }
   } finally {
+    activeClock?.dispose()
     active?.dispose()
     flushSync(() => root.unmount())
     host.remove()

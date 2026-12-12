@@ -4,10 +4,10 @@
 | --- | --- |
 | Versão | 0.1.0 |
 | Data | 2026-12-08 |
-| Estado | P1.2 concluída e aprovada pelo proprietário |
+| Estado | Fundação P1 concluída e aprovada pelo proprietário |
 | Referências | `GDD.md` v0.1.0; `ARCHITECTURE.md` v0.1.0 |
 | Plataforma | Navegador local; React + TypeScript; single-player |
-| Próximo marco | P1.3 — Tempo e persistência, ainda não iniciado |
+| Próximo marco | P2 — Mundo vivo, ainda não iniciado |
 
 ## 1. Objetivo e regras de execução
 
@@ -32,8 +32,8 @@ O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das
 | P1.0 | Repositório disponível | Aplicação React local e verificações funcionando | Concluído |
 | P1.1 | P1.0 | Mundo procedural reproduzível e validado | Concluído |
 | P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Concluído e aprovado pelo proprietário |
-| P1.3 | P1.2 | Relógio e persistência local | Próximo marco, ainda não iniciado |
-| P2 | P1.3 | Simulação nacional autônoma por vários anos | Pendente |
+| P1.3 | P1.2 | Calendário, relógio e persistência local | Concluído e aprovado pelo proprietário |
+| P2 | P1.3 | Simulação nacional autônoma por vários anos | Próximo marco. Não iniciado |
 | P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Pendente |
 | M1 | P3 | Política institucional e cargos nacionais | Pendente |
 | M2 | M1 | Desenvolvimento nacional e rotas comerciais | Pendente |
@@ -163,32 +163,63 @@ São verificações complementares e o proprietário aprovou o encerramento do m
 
 ## 6. P1.3 — Tempo e persistência
 
-**Estado atual.** Próximo marco, ainda não iniciado.
+**Estado final.** As seis tarefas da P1.3 e os sete critérios de aceitação foram aprovados pelo proprietário. A P1.3 encerra a fundação P1.
 
 **Objetivo:** fechar a fundação técnica com calendário, controle de tempo e salvamento real.
 
 | ID | Tarefa | Depende de | Evidência de conclusão |
 | --- | --- | --- | --- |
-| P1.3-01 | Definir calendário lógico, data inicial e avanço em dias; implementar `advance-days` | P1.2 | Testes de virada de mês/ano e avanço em lote |
-| P1.3-02 | Criar relógio da aplicação, pausa, velocidades e `TimeControls` | 01 | Avanço independe de FPS; lotes limitados; sem avanço offline |
-| P1.3-03 | Implementar exportação/restauração de estado e envelope versionado | 01 | Preserva data, configuração, RNG e referências |
-| P1.3-04 | Criar repositório IndexedDB com list/get/put/delete | 03 | Transação confirmada antes de indicar save concluído |
-| P1.3-05 | Criar tela de slots, save manual, carregamento e mensagens de erro | 04, 02 | Salvar, recarregar a página e restaurar partida |
-| P1.3-06 | Testar save corrompido/incompatível, falhas de armazenamento e troca de sessão | 05 | Original preservado em falha; nenhuma simulação duplicada |
+| P1.3-01 | Definir calendário lógico, data inicial e avanço em dias com `advance-days` | P1.2 | Concluída e aprovada pelo proprietário. Viradas de mês e ano, avanços em lote e exportação em fila verificados |
+| P1.3-02 | Criar relógio da aplicação, pausa, velocidades e `TimeControls` | 01 | Concluída e aprovada pelo proprietário. Avanço independente de FPS, lotes limitados, pausa e visibilidade verificadas |
+| P1.3-03 | Implementar exportação/restauração de estado e envelope versionado | 01 | Concluída e aprovada pelo proprietário. Round-trip em memória preserva estado, RNG e independência de referências |
+| P1.3-04 | Criar repositório IndexedDB com list/get/put/delete | 03 | Concluída e aprovada pelo proprietário. Confirmação após a transação, rollback e persistência após reinício verificados |
+| P1.3-05 | Criar tela de slots, save manual, carregamento e mensagens de erro | 04, 02 | Concluída e aprovada pelo proprietário. Criação, recarga, sobrescrita, exclusão e restauração após reinício verificados |
+| P1.3-06 | Testar save corrompido/incompatível, falhas de armazenamento e troca de sessão | 05 | Concluída e aprovada pelo proprietário. Continuidade de dez anos em quatro seeds, rollback nativo, reinício do Firefox e 20 ciclos de criação e descarte verificados |
 
-A velocidade altera quantos dias são solicitados, não a magnitude das fórmulas. Fixar a origem local de desenvolvimento para que IndexedDB não pareça perder dados ao trocar porta. Sem autosave obrigatório, sincronização entre abas, backup na nuvem ou progresso offline. Exportação JSON poderá ser acrescentada posteriormente.
+P1.3-01 passou em `npm run check` com 389 testes, incluindo os 317 anteriores e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. As 46 verificações de mapa, escolha e redimensionamento passaram no Firefox 161.0.1 headless. O ensaio headless da seed `0` avançou 36.524 dias em 1.179 lotes, de 01/01/2030 a 01/01/2130, com revisão final 1.180 e preservação do RNG e da geografia.
+
+P1.3-02 passou em `npm run check` com 413 testes, incluindo os 389 anteriores e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. No Firefox 161.0.1, passaram as 46 verificações da P1.2 e o roteiro da partida com StrictMode, teclado, virada de mês, troca real de aba, exploração e recriação. A amostra de 10× avançou 30 dias em 30 comandos com até um timer e uma operação temporal em andamento. A medição e as evidências do mapa estão em [ARCHITECTURE.md](ARCHITECTURE.md#132-medição-do-relógio-em-p13-02).
+
+P1.3-03 passou em `npm run check` com 497 testes, incluindo os 413 anteriores, os testes do relógio e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0`, `git diff --check` e as 46 verificações no Firefox 161.0.1 headless. Nas seeds `0`, `32` e `64`, exportar e restaurar em 01/01/2035 preservou o estado final de 01/01/2040. A seed `4` manteve os avisos geográficos válidos. O formato 1 e o schema 2 funcionam em memória. Os dados de tamanho e latência estão em [ARCHITECTURE.md](ARCHITECTURE.md#133-medição-da-exportação-e-restauração-em-p13-03).
+
+P1.3-04 passou em `npm run check` com 510 testes, incluindo os 497 anteriores, os 23 testes do relógio e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. No Firefox 161.0.1 headless, passaram as 46 verificações da P1.2, as 25 verificações nativas do IndexedDB e as verificações após recarga e após abrir um novo processo com o mesmo perfil e a mesma origem. Um abort real após o sucesso do pedido preservou o save anterior. As quatro seeds de referência restauraram data, revisão, RNG e geografia e permaneceram equivalentes após mais 45 dias. A persistência está disponível pela API do navegador. [Medições do IndexedDB](ARCHITECTURE.md#134-medição-do-indexeddb-em-p13-04)
+
+P1.3-05 passou em `npm run check` com 526 testes, incluindo os 510 anteriores, os 23 testes do relógio e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. No Firefox com StrictMode, passaram as 46 verificações da P1.2 e as 25 nativas de IndexedDB. Pela interface, Arraélia foi restaurada nos dias 5 e 9 após recarga. O dia 9 e a partida da seed `4` sem nação persistiram após reiniciar o Firefox na mesma origem e no mesmo perfil. Uma colisão de ID e um abort em sobrescrita preservaram o save anterior. Foram verificadas confirmação de saída, exclusão seletiva, teclado, foco, cinco resoluções na lista e console sem erros. [Verificações da interface de slots](ARCHITECTURE.md#14-testes-e-critérios-de-conclusão)
+
+P1.3-06 passou em `npm run check` com 529 testes. Também passaram `npm run typecheck:engine`, `npm ls --depth=0`, `git diff --check` e os 173 casos direcionados de calendário, relógio, restauração e geografia. Uma confirmação obsoleta de sobrescrita podia substituir um save mais recente, com impacto de perda no slot afetado. A reprodução com repositório controlado mostrou que só a data de criação era comparada. A correção valida os metadados exibidos novamente na transação, com verificação nativa de que o registro mais novo é preservado. [Auditoria da fundação](ARCHITECTURE.md#141-auditoria-da-fundação-na-p13-06)
+
+Na consolidação, passaram novamente os 529 testes, os dez hashes originais e as 46 verificações de mapa e 25 de IndexedDB no Firefox. A execução direcionada ampliada passou com 260 testes. Foram repetidos os roteiros de relógio, slots e reinício, a auditoria de dez anos nas quatro seeds e os 20 ciclos de criação e descarte. No WebKitGTK, passaram as 25 verificações de IndexedDB e o roteiro complementar de salvar, recarregar e excluir. [Verificações de encerramento](ARCHITECTURE.md#142-verificações-de-encerramento)
+
+A partida inicia pausada em 1× e oferece 1×, 2×, 5× e 10×. O tempo offline fica fora da simulação. As futuras campanhas do jogador congelam o mundo por inteiro.
+
+Fixar a origem local de desenvolvimento para manter o acesso aos dados do IndexedDB ao retomar a partida. Autosave, sincronização entre abas, backup na nuvem e exportação JSON ficam para avaliação posterior.
 
 ### Aceitação P1 (fundação explorável)
 
-- [ ] Jogador gera mundo, seleciona país, avança e pausa o calendário.
-- [ ] Save real sobrevive ao fechamento/reabertura do navegador na mesma origem; estado e RNG continuam iguais.
-- [ ] Sequência após restaurar é igual à sequência de uma partida equivalente não interrompida.
-- [ ] Erros de persistência não descartam estado atual nem save anterior.
-- [ ] Build, testes, lint e typecheck passam; roteiro manual do mapa/relógio/save registrado.
+| Critério | Resultado aprovado | Evidência e alcance |
+| --- | --- | --- |
+| Gerar mundo, escolher país, avançar e pausar | Atendido | Roteiro com Arraélia na seed `0`, incluindo 10×, mapa e troca real de aba |
+| Save sobrevive ao fechamento e à reabertura na mesma origem | Atendido | Encerramento normal e novo processo do Firefox com o mesmo perfil isolado e origem |
+| Estado e RNG são preservados após restauração | Atendido | Comparação integral após recarga e reinício. Relógio volta pausado em 1× e câmera volta enquadrada |
+| Sequência restaurada equivale à partida contínua | Atendido | Seeds `0`, `32`, `64` e `4` com três restaurações cada. Igualdade no dia 3.652, revisão 121, dentro das regras atuais |
+| Erros de armazenamento preservam sessão e save anterior | Atendido | Rollback nativo após sucesso individual, colisão, escrita inválida, exclusão seletiva e sobrescrita obsoleta. Cota e outras falhas de ambiente exercitadas de forma controlada |
+| Build, testes, lint e typecheck | Atendido | 529 testes, dez hashes originais, build, lint e typecheck isolado do motor. Navegadores verificados separadamente |
+| Roteiro de mapa, relógio e save registrado | Atendido | Roteiro reproduzível e fixtures no [README](README.md#salvar-e-carregar-partidas) |
+
+### Débitos remanescentes
+
+- **Melhorias futuras.** Avaliar CI automatizada em entrega própria. Considerar uma versão explícita de registro caso haja suporte a edição concorrente ou múltiplas abas.
+- **Validação complementar.** Ampliar auditoria assistiva e de contraste, cobertura em outros navegadores, troca de DPR entre monitores físicos, medição de heap e apresentação real de frames.
+- **Funcionalidades adiadas.** Migrações de saves, sincronização entre abas, importação e exportação de arquivos, autosave e backup externo.
+- **Limite operacional.** Saves pertencem à origem e ao perfil do navegador. A proteção contra sobrescrita obsoleta usa `name`, `createdAt` e `updatedAt`. Mudanças que preservem os três podem passar despercebidas.
+
+Esses débitos não bloqueiam o encerramento da fundação P1 no escopo aprovado.
 
 **Aprendizado React:** sincronização de efeitos, cleanup, carregamento assíncrono, tratamento de erros, formulários e composição de telas. Explicar por que o timer fica na aplicação e não no render.
 
 ## 7. P2 — Mundo vivo
+
+**Estado atual.** Não iniciada.
 
 **Objetivo:** simular países por meses e anos sem intervenção humana, antes de introduzir a disputa eleitoral.
 
@@ -354,7 +385,6 @@ A lista completa será detalhada no `BACKLOG.md`. Nenhum item abaixo deve ser in
 | --- | --- |
 | Versões Node/dependências e scripts reais | P1.0 |
 | Convenção geométrica, PRNG, proporção de água e limites de províncias | P1.1 |
-| Calendário, escala de tempo e comportamento de aba oculta | P1.3 |
 | Unidades, parâmetros, limites de dívida e fórmulas econômicas | P2 |
 | Custos e pesos eleitorais, regras de apuração e empate | P3 |
 | Configuração de regimes, coalizões, delegação e promessas | M1 |
@@ -369,5 +399,8 @@ As metas de 100 seeds, etapas finas, gates, sequência de aprendizado e sugestã
 - [x] Confirmar que `GDD.md`, `ARCHITECTURE.md` e este `ROADMAP.md` estão na raiz do repositório.
 - [x] Preparar `AGENTS.md` com regras de execução e revisão; iniciar `BALANCING.md` e `BACKLOG.md` como referências enxutas antes de suas respectivas tarefas.
 - [x] Começar por **P1.0-01**, inspecionando o ambiente e repositório. Não inicializar Vite por cima de arquivos existentes sem revisar o diretório.
+- [x] Encerrar a fundação P1 após a aprovação das seis tarefas da P1.3 e dos sete critérios de aceitação.
+
+O próximo marco previsto é a P2. Sua execução ainda não foi iniciada.
 
 Atualizar este documento conforme cada entrega for verificada. O marco ativo deve representar o trabalho real, e não uma estimativa automática de progresso.

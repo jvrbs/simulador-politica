@@ -1,5 +1,6 @@
 import type { EnginePort } from '../../application/ports/enginePort.ts'
-import { createGame } from '../../engine/core/game.ts'
+import { restoreSave } from '../../application/saves/saveEnvelope.ts'
+import { createGame, restoreGame } from '../../engine/core/game.ts'
 import type { GameCreationResult, GameEngine } from '../../engine/core/game.ts'
 import type { GameConfig } from '../../engine/model/game.ts'
 
@@ -37,4 +38,16 @@ export function createLocalEngine(seed: string, config?: Partial<GameConfig>): L
   const result = createGame(seed, config)
   if (!result.ok) return result
   return { ok: true, port: adaptLocalEngine(result.engine) }
+}
+
+export function restoreLocalEngine(input: unknown) {
+  const result = restoreGame(input)
+  if (!result.ok) return result
+  return { ok: true as const, port: adaptLocalEngine(result.engine), warnings: result.warnings }
+}
+
+export function restoreLocalEngineFromSave(input: unknown) {
+  const result = restoreSave(input)
+  if (!result.ok) return result
+  return { ok: true as const, port: adaptLocalEngine(result.engine), warnings: result.warnings }
 }

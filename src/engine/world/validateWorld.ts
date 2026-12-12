@@ -1,14 +1,15 @@
 import { initialProvinceSize, initialTerrainConfig, landTerrains, terrainRules } from '../config/terrain.ts'
 import type { LandTerrain, TerrainConfig } from '../config/terrain.ts'
 import { foodPotentialPerTile, materialPotentialPerTile } from '../config/terrainPotential.ts'
+import { isPositiveInteger, isRecord } from '../model/jsonData.ts'
 import type { CountryId, HexId, ProvinceId, WorldState } from '../model/world.ts'
 import { getAllCountryTerritorialStats } from '../selectors/countryTerritorialStats.ts'
-import type { CountryTerritorialStats } from '../selectors/countryTerritorialStats.ts'
+import type { AllCountryTerritorialStats, CountryTerritorialStats } from '../selectors/countryTerritorialStats.ts'
 import type { ProvinceSize } from './generateProvinces.ts'
 import { axialToIndex, getNeighbors } from './hexGeometry.ts'
 import { measureTerrain } from './terrainMetrics.ts'
 import type { TerrainMetrics } from './terrainMetrics.ts'
-import { isPositiveInteger, isRecord, readWorldInput } from './worldValidationInput.ts'
+import { readWorldInput } from './worldValidationInput.ts'
 import type { WorldValidationIssue } from './worldValidationInput.ts'
 
 export type { WorldValidationCode, WorldValidationIssue } from './worldValidationInput.ts'
@@ -29,6 +30,13 @@ export type WorldValidationResult =
   | { readonly ok: true; readonly errors: readonly []; readonly warnings: readonly WorldValidationIssue[]; readonly diagnostics: WorldValidationDiagnostics }
   | { readonly ok: false; readonly errors: readonly WorldValidationIssue[]; readonly warnings: readonly WorldValidationIssue[]; readonly diagnostics: WorldValidationDiagnostics | null }
 
+type ReadValidatedWorldResult =
+  | (Extract<WorldValidationResult, { ok: true }> & {
+    readonly world: WorldState
+    readonly countryTerritorialStats: AllCountryTerritorialStats
+  })
+  | Extract<WorldValidationResult, { ok: false }>
+
 // Mesma tolerância de arredondamento em contagens usada na geração de terrenos.
 const roundingTolerance = 1e-9
 
@@ -36,18 +44,23 @@ function isFraction(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 }
 
-function validConfig(config: TerrainConfig, size: ProvinceSize) {
-  if (!isRecord(config) || !isRecord(size) || !isRecord(config.water) || !isRecord(config.landTargets)) return false
+export function isValidTerrainConfig(config: unknown): config is TerrainConfig {
+  if (!isRecord(config) || !isRecord(config.water) || !isRecord(config.landTargets)) return false
   const { width, height, countryCount, landTilesPerCountry, fieldTilesPerCountry, maxAttempts, water, biomeTolerance, landTargets } = config
+  const targets = landTerrains.map((terrain) => landTargets[terrain])
   return isPositiveInteger(width) && isPositiveInteger(height) && width * height <= terrainRules.maxTiles
     && isPositiveInteger(countryCount) && isPositiveInteger(landTilesPerCountry) && isPositiveInteger(fieldTilesPerCountry)
     && isPositiveInteger(maxAttempts) && maxAttempts <= terrainRules.maxAttempts
-    && isPositiveInteger(size.min) && isPositiveInteger(size.max) && size.min <= size.max && size.max <= terrainRules.maxTiles
     && isFraction(water.min) && isFraction(water.target) && isFraction(water.max)
     && water.min <= water.target && water.target <= water.max
     && isFraction(biomeTolerance) && biomeTolerance <= terrainRules.maxBiomeTolerance
-    && landTerrains.every((terrain) => isFraction(landTargets[terrain]) && landTargets[terrain] > 0)
-    && Math.abs(landTerrains.reduce((sum, terrain) => sum + landTargets[terrain], 0) - 1) <= roundingTolerance
+    && targets.every((target): target is number => isFraction(target) && target > 0)
+    && Math.abs(targets.reduce((sum, target) => sum + target, 0) - 1) <= roundingTolerance
+}
+
+export function isValidProvinceSize(size: unknown): size is ProvinceSize {
+  return isRecord(size) && isPositiveInteger(size.min) && isPositiveInteger(size.max)
+    && size.min <= size.max && size.max <= terrainRules.maxTiles
 }
 
 function buildNeighbors(world: WorldState): number[][] {
@@ -199,7 +212,7 @@ function checkDerived(
   world: WorldState, terrain: TerrainMetrics, countries: WorldValidationDiagnostics['countries'], errors: WorldValidationIssue[],
 ) {
   // Um dicionário com província vazia já tem diagnóstico específico. O seletor recusa essa entrada.
-  if (errors.some(({ code }) => code === 'PROVINCE_EMPTY')) return
+  if (errors.some(({ code }) => code === 'PROVINCE_EMPTY')) return null
   const derived = getAllCountryTerritorialStats(world)
   const totals: Record<LandTerrain, number> = { field: 0, forest: 0, mountain: 0, desert: 0 }
   let area = 0
@@ -227,17 +240,18 @@ function checkDerived(
     || material !== counts.forest * materialPotentialPerTile.forest + counts.mountain * materialPotentialPerTile.mountain) {
     errors.push({ code: 'DERIVED_STATS', message: 'As somas nacionais de terreno ou potencial divergem do mapa.' })
   }
+  return derived
 }
 
-export function validateWorld(
-  input: unknown, config: TerrainConfig = initialTerrainConfig, provinceSize: ProvinceSize = initialProvinceSize,
-): WorldValidationResult {
+export function readValidatedWorld(
+  input: unknown, config: TerrainConfig, provinceSize: ProvinceSize, strict = false,
+): ReadValidatedWorldResult {
   const errors: WorldValidationIssue[] = []
   const warnings: WorldValidationIssue[] = []
-  if (!validConfig(config, provinceSize)) {
+  if (!isValidTerrainConfig(config) || !isValidProvinceSize(provinceSize)) {
     return { ok: false, errors: [{ code: 'INVALID_CONFIG', message: 'Configuração territorial ou provincial inválida.' }], warnings, diagnostics: null }
   }
-  const world = readWorldInput(input, errors)
+  const world = readWorldInput(input, errors, strict)
   if (!world) return { ok: false, errors, warnings, diagnostics: null }
   if (world.width !== config.width || world.height !== config.height) {
     return { ok: false, errors: [{ code: 'INVALID_DIMENSIONS', message: 'As dimensões divergem da configuração.' }], warnings, diagnostics: null }
@@ -248,11 +262,20 @@ export function validateWorld(
   const groups = groupTerritory(world)
   checkProvinces(world, neighbors, groups.byProvince, provinceSize, errors)
   const countries = checkCountries(world, neighbors, groups, config, errors, warnings)
-  checkDerived(world, terrain, countries, errors)
+  const countryTerritorialStats = checkDerived(world, terrain, countries, errors)
   const land = world.tiles.length - terrain.counts.sea
   const assigned = [...groups.byProvince.values()].reduce((sum, tiles) => sum + tiles.length, 0)
   const diagnostics: WorldValidationDiagnostics = {
     terrain, waterShare: terrain.counts.sea / world.tiles.length, provinceCoverage: land > 0 ? assigned / land : 0, countries,
   }
-  return errors.length === 0 ? { ok: true, errors: [], warnings, diagnostics } : { ok: false, errors, warnings, diagnostics }
+  return errors.length === 0 && countryTerritorialStats
+    ? { ok: true, errors: [], warnings, diagnostics, world, countryTerritorialStats }
+    : { ok: false, errors, warnings, diagnostics }
+}
+
+export function validateWorld(
+  input: unknown, config: TerrainConfig = initialTerrainConfig, provinceSize: ProvinceSize = initialProvinceSize,
+): WorldValidationResult {
+  const result = readValidatedWorld(input, config, provinceSize)
+  return result.ok ? { ok: true, errors: result.errors, warnings: result.warnings, diagnostics: result.diagnostics } : result
 }

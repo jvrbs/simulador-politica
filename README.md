@@ -3,7 +3,7 @@
 **Um jogo em desenvolvimento de estratégia política e simulação nacional em um mundo fictício.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. P1.0, P1.1 e P1.2 foram concluídos e aprovados. A versão atual gera partidas com seed manual ou aleatória, permite explorar o mapa em três modos, inspecionar países e confirmar uma nação definitiva para a partida. P1.3 é o próximo marco e ainda não começou.
+> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. A fundação P1 está concluída e aprovada. Já é possível gerar um mundo por seed, explorar o mapa em três modos, inspecionar países, escolher uma nação, avançar o calendário e gerenciar slots locais. A P2, que prevê a simulação nacional autônoma, ainda não foi iniciada.
 
 ## Sobre o jogo
 
@@ -23,11 +23,11 @@ A proposta é priorizar decisões interessantes e consequências emergentes, sem
 - **Mundo autônomo:** NPCs com ideologias e prioridades próprias, controlados por algoritmos de decisão, sem IA generativa.
 - **Eventos e legado:** crises, oportunidades, notícias, histórico da partida e avaliação das decisões governamentais. O jogador não escolhe uma ideologia nem atributos pessoais fixos; seu perfil de governo é derivado de suas ações.
 
-Essa é a visão do protótipo e do MVP. A geração geográfica já está disponível pelo motor em execução headless. Consulte o [roadmap](ROADMAP.md) para acompanhar as demais entregas.
+Essa é a visão do protótipo e do MVP. O mundo procedural já pode ser explorado pela interface ou gerado pelo motor em execução headless. Consulte o [roadmap](ROADMAP.md) para acompanhar as demais entregas.
 
 ## Escopo
 
-O jogo será single-player, executado localmente no navegador desktop, sem backend de jogo, multiplayer, APIs externas, contas de usuário ou deploy obrigatório. A interface terá mapa interativo, painéis e controles de pausa e velocidade. As partidas serão armazenadas localmente.
+O jogo é single-player e executa localmente no navegador desktop. A fundação inclui mapa interativo, painéis territoriais, pausa, velocidades e armazenamento local no IndexedDB. A execução dispensa backend de jogo, APIs externas, conta de usuário e deploy obrigatório.
 
 O MVP mantém fronteiras fixas, dois recursos físicos (alimentos e materiais), simulação agregada no nível nacional, comércio bilateral básico e poder militar abstrato.
 
@@ -42,7 +42,7 @@ Diplomacia formal, tratados comerciais, sanções, alianças, exigências diplom
 | Vite | Desenvolvimento local e build estático |
 | Canvas 2D | Renderização e interação com o mapa hexagonal |
 | CSS Modules | Estilização de componentes |
-| IndexedDB | Persistência local de partidas, planejada para P1.3 |
+| IndexedDB | Salvamento manual e carregamento de partidas em slots locais |
 | Vitest | Testes automatizados |
 | ESLint | Qualidade e padrões de código |
 | Web Workers | Isolamento do motor, somente se medições justificarem |
@@ -50,7 +50,7 @@ Diplomacia formal, tratados comerciais, sanções, alianças, exigências diplom
 
 ## Arquitetura
 
-O projeto adota um monólito modular. O motor em TypeScript encapsula o estado autoritativo da partida. A sessão executa comandos e exportações em ordem por meio de uma porta assíncrona para o adaptador local. A interface React observa a store de leitura da sessão.
+O projeto adota um monólito modular. O motor em TypeScript encapsula o estado autoritativo da partida. A sessão executa comandos e exportações em ordem por meio de uma porta assíncrona para o adaptador local. O relógio solicita avanços pela sessão. O coordenador de saves usa o repositório IndexedDB para gravar envelopes versionados. A interface React observa as projeções de leitura.
 
 ```mermaid
 flowchart TD
@@ -79,26 +79,32 @@ A execução é local na thread principal. Um adaptador com Web Worker poderá s
 │   ├── main.tsx
 │   ├── engine/
 │   │   ├── config/               # perfis e coeficientes
-│   │   ├── core/                 # criação da partida, comandos e snapshots
+│   │   ├── core/                 # criação da partida, comandos, snapshots e calendário
 │   │   ├── model/                # estado serializável
 │   │   ├── random/               # PRNG
 │   │   ├── selectors/            # indicadores derivados
 │   │   ├── world/                # geometria, geração e validação
 │   │   └── version.ts
 │   ├── application/
-│   │   ├── ports/enginePort.ts   # contrato assíncrono
+│   │   ├── clock/               # velocidades, medição e controle de avanços
+│   │   ├── ports/                # EnginePort e SaveRepository
+│   │   ├── saves/               # envelope versionado e coordenação de save/load
 │   │   ├── session/gameSession.ts
 │   │   └── store/sessionStore.ts
 │   ├── infrastructure/
-│   │   └── engine/localEngineAdapter.ts
+│   │   ├── clock/browserSimulationClock.ts
+│   │   ├── engine/localEngineAdapter.ts
+│   │   └── persistence/         # repositório nativo do IndexedDB
 │   └── ui/
 │       ├── App.tsx
 │       ├── gameFlow.ts          # navegação e ciclo de vida da sessão
 │       ├── components/          # cabeçalho compartilhado
 │       ├── features/map/        # geometria, câmera, modos e Canvas 2D
 │       ├── features/country/    # lista acessível e painel nacional
+│       ├── features/time/       # data e controles do relógio
+│       ├── features/saves/      # lista, formulário e confirmações de slots
 │       ├── hooks/               # leitura da store externa
-│       ├── screens/             # MainMenu, NewGame, GameShell e WorldScreen
+│       ├── screens/             # MainMenu, NewGame, LoadGame, GameShell e WorldScreen
 │       └── styles/              # tokens e layout compartilhado
 └── tests/
     ├── engine/                   # fixtures, regressões e benchmark headless
@@ -147,7 +153,7 @@ Alterne **Político**, **Terrenos** e **Províncias** sem perder câmera, zoom o
 
 Para escolher sua nação, inspecione um país, clique em **Jogar com [país]** e confirme no painel. A escolha é definitiva nesta partida. O cabeçalho e a lista identificam sua nação enquanto você continua inspecionando outros países.
 
-Voltar ao menu encerra a partida. Uma nova partida começa sem nação escolhida e sem inspeção, no modo político e com a câmera enquadrada. Ao redimensionar, o mapa preserva a região observada e o zoom relativo dentro dos limites da câmera. Uma área temporariamente oculta retoma a última vista válida. **Enquadrar** volta à vista completa. O salvamento entra em P1.3. Para conferir a build, execute `npm run build` e depois `npm run preview`.
+**Voltar ao menu** pausa a partida e pede confirmação antes de encerrar a sessão. Uma nova partida começa sem nação escolhida e sem inspeção, no modo político e com a câmera enquadrada. Ao redimensionar, o mapa preserva a região observada e o zoom relativo dentro dos limites da câmera. Uma área temporariamente oculta retoma a última vista válida. **Enquadrar** volta à vista completa. Para conferir a build, execute `npm run build` e depois `npm run preview`.
 
 | Comando | O que executa |
 | --- | --- |
@@ -192,9 +198,40 @@ No Edge, foram conferidos os três modos nas seeds `0`, `32` e `64`, lista/tecla
 
 O bootstrap usa provisoriamente `eslint-parser-oxc` para analisar a sintaxe de TypeScript e TSX e permitir que o ESLint aplique suas regras e as regras de React Hooks. Na seleção das dependências, o `typescript-eslint` 8.75.0 declarava suporte a TypeScript `>=4.8.4 <6.1.0`, faixa que exclui o 7.0.2 do projeto. O lint atual funciona sem informações de tipos do compilador e, por isso, não oferece regras do `typescript-eslint` que dependem delas. O `tsc` continua responsável pela checagem estrita dos tipos. A escolha pode ser revista quando houver suporte oficial à versão adotada.
 
-### Partidas salvas
+### Data mundial e controles de tempo
 
-A persistência via IndexedDB será implementada em P1.3. Os saves ficarão associados à origem do navegador (protocolo, host e porta). Trocar a origem, o perfil do navegador ou apagar os dados do site pode tornar os saves inacessíveis ou removê-los. Não haverá sincronização em nuvem nem avanço offline no escopo inicial.
+Cada partida começa em **01 de janeiro de 2030**, pausada em 1×. Escolha uma nação e use **Reproduzir** para avançar. A velocidade 1× pede um dia por segundo real. Também estão disponíveis 2×, 5× e 10×. **Pausar** suspende novos avanços. Se houver um comando em andamento, a barra indica enquanto ele termina. Ao ocultar a aba, a partida pausa e aguarda uma retomada explícita ao retornar.
+
+O relógio envia `advance-days` pela sessão e espera a publicação da nova data. O calendário mundial vai até 31/12/9999, e o dia lógico integra a exportação em memória no schema 2. O relógio descarta o excedente de um segundo por intervalo observado e todo o tempo de espera pela sessão.
+
+Na P1.3-01, o teste headless de 100 anos conferiu a data de cada lote com uma referência independente. Na P1.3-02, passaram 413 testes automatizados, incluindo os dez hashes geográficos de referência, e as 46 verificações da fixture no Firefox 161.0.1. Também foram verificados os controles temporais, a troca real de aba e a exploração do mapa durante o avanço. Os resultados estão registrados no [roadmap](ROADMAP.md#6-p13--tempo-e-persistência).
+
+### Exportação e restauração em memória
+
+A API headless exporta o estado pela fila da sessão e permite criar um envelope de formato 1 com o `GameState` de schema 2. A sessão restaurada preserva seed, configuração, PRNG, dia lógico, revisão, nação e geografia. O motor deriva a data e os indicadores na abertura. Os metadados do envelope são fornecidos pelo chamador.
+
+Para testar um round-trip, use `createSaveEnvelope(await session.exportState(), metadata)`. Serialize o envelope aceito com `JSON.stringify`, interprete o texto com `JSON.parse` e passe o valor a `restoreLocalEngineFromSave`. Um resultado aceito fornece a porta para abrir outra sessão com `createGameSession`. Em caso de falha, o retorno indica código, caminho e mensagem.
+
+As seeds `0`, `32` e `64` produziram estados finais idênticos após dez anos, restaurando no quinto ano. As verificações passaram com 497 testes automatizados e os dez hashes geográficos originais. Veja o [contrato de compatibilidade](ARCHITECTURE.md#121-envelope-e-restauração-em-memória) e a [medição](ARCHITECTURE.md#133-medição-da-exportação-e-restauração-em-p13-03).
+
+### Salvar e carregar partidas
+
+1. Na partida, selecione **Salvar partida**. O mundo pausa imediatamente e o próximo save inclui qualquer avanço já solicitado. É possível salvar antes de escolher uma nação.
+2. Dê um nome ao novo slot e selecione **Criar slot**. Para atualizar um save existente, selecione **Sobrescrever** no slot correspondente e confirme. Aguarde a mensagem de sucesso. Ao fechar o diálogo, use **Reproduzir** para voltar a avançar.
+3. No menu principal, selecione **Carregar partida**. Cada slot válido exibe seed, data do mundo, nação e a última gravação real. Ao carregar, a partida abre pausada em 1×. O mapa começa enquadrado no modo político.
+4. Use **Excluir** e confirme para remover apenas o slot selecionado. Registros inválidos e incompatíveis continuam visíveis com motivo e ação de exclusão. A saída da partida encerra a sessão, com confirmação, e alterações posteriores ao último save podem ser perdidas.
+
+Use a mesma origem local para acessar os saves. Recomendamos `http://localhost:5173`. Trocar para `127.0.0.1`, mudar a porta do Vite ou alterar o protocolo seleciona outro armazenamento. Os saves ficam no perfil do navegador usado.
+
+`createIndexedDbSaveRepository()` disponibiliza `list`, `get`, `put` e `delete`. A interface confirma a gravação após a transação inteira. Se os metadados do slot mudarem após a listagem, a sobrescrita pede uma nova consulta. Sincronização, migrações, backup externo, autosave e importação ou exportação de arquivos pela interface ficam fora do escopo atual.
+
+A fixture `tests/ui/saveRepository.browser.html?run=verificacao-local` cria somente bancos isolados com o prefixo `simulador-de-nacoes-test-p1304-`. Ela cobre gravação, listagem, restauração, atualização, exclusão, incompatibilidade e reversão após abort. Com o mesmo identificador `run` e a mesma origem, a fase `phase=prepare` grava um save de teste, `phase=verify` confere a persistência após recarga ou reinício e `phase=cleanup` remove esse banco isolado. O [contrato de armazenamento](ARCHITECTURE.md#122-repositório-indexeddb-em-p13-04) descreve os retornos e a política de conexões.
+
+Para repetir a auditoria da P1.3-06 no navegador, acesse `http://localhost:5173/tests/ui/saveRepository.browser.html?run=auditoria-local&phase=audit`. A fase usa e remove um banco próprio. Ela compara quatro seeds ao longo de dez anos, com três gravações e restaurações intermediárias por seed. Também verifica o dia terminal, transações abortadas e a preservação de registros alterados, inválidos ou incompatíveis.
+
+Para repetir o roteiro pela interface, use um perfil de teste e mantenha a URL. Crie a seed `0`, explore o mapa e escolha Arraélia. Rode o relógio em 10×, abra **Salvar partida** e confirme a pausa antes de criar o slot. Feche o navegador, reabra no mesmo perfil, carregue o slot e confira data, nação, relógio pausado em 1× e mapa enquadrado no modo político. Avance, confirme a sobrescrita e carregue novamente. Crie e exclua um segundo slot para conferir a preservação do primeiro. A troca de perfil ou origem dá acesso a outro armazenamento. Dados locais podem ser removidos pelo navegador ou pelo usuário.
+
+A consolidação passou com 529 testes automatizados, dez hashes geográficos originais, 46 verificações de mapa no Firefox e 25 verificações nativas de IndexedDB no Firefox e no WebKitGTK. O ensaio de quatro seeds confirmou a continuidade após três gravações e restaurações por seed. [Verificações de encerramento](ARCHITECTURE.md#142-verificações-de-encerramento)
 
 ## Roadmap
 
@@ -203,8 +240,8 @@ A persistência via IndexedDB será implementada em P1.3. Os saves ficarão asso
 | P1.0 | Bootstrap React + TypeScript e verificações | Concluído |
 | P1.1 | Geração procedural e testes de invariantes | Concluído |
 | P1.2 | Mapa interativo e seleção do país | Concluído e aprovado |
-| P1.3 | Relógio e persistência | Próximo marco, ainda não iniciado |
-| P2 | Economia, população e mundo autônomo | Pendente |
+| P1.3 | Calendário, relógio e persistência | Concluída e aprovada. Encerra a fundação P1 |
+| P2 | Economia, população e mundo autônomo | Próximo marco. Não iniciado |
 | P3 | Primeiro ciclo eleitoral e governamental jogável | Pendente |
 | M1 | Parlamento, regimes, coalizões, ministérios e oposição | Pendente |
 | M2 | Comércio, infraestrutura, tecnologia e defesa | Pendente |

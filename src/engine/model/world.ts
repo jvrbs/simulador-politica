@@ -4,6 +4,10 @@ export type HexId = `hex:${string}`
 export type CountryId = `country:${string}`
 export type ProvinceId = `province:${string}`
 
+export function isCountryId(value: unknown): value is CountryId {
+  return typeof value === 'string' && value.startsWith('country:') && value.length > 'country:'.length
+}
+
 interface HexPosition {
   readonly id: HexId
   // Coordenadas axiais. O grid retangular usará pointy-top com offset odd-r.

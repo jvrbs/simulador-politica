@@ -36,6 +36,12 @@
   min-height: 3.1rem;
 }
 
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
 .illustration {
   background: radial-gradient(circle, hsl(204 32% 37% / 28%), transparent 65%);
 }

@@ -1,9 +1,12 @@
 import { assert, expect, it, vi } from 'vitest'
+import { createSimulationClock } from '../../src/application/clock/simulationClock.ts'
 import { createGameSession } from '../../src/application/session/gameSession.ts'
+import { createSaveCoordinator } from '../../src/application/saves/saveCoordinator.ts'
 import type { GameSession } from '../../src/application/session/gameSession.ts'
-import { createLocalEngine } from '../../src/infrastructure/engine/localEngineAdapter.ts'
+import { createLocalEngine, restoreLocalEngineFromSave } from '../../src/infrastructure/engine/localEngineAdapter.ts'
 import { createGameFlow } from '../../src/ui/gameFlow.ts'
 import type { Screen } from '../../src/ui/gameFlow.ts'
+import { controlledClock } from './controlledClock.ts'
 
 function setup() {
   const publish = vi.fn((screen: Screen) => screen)
@@ -12,8 +15,16 @@ function setup() {
     createGameSession: vi.fn(createGameSession),
     randomSeed: vi.fn(() => '1'),
   }
-  const flow = createGameFlow(publish, dependencies)
-  return { flow, publish, dependencies }
+  const createClock = vi.fn((session: GameSession) => createSimulationClock(session, controlledClock().environment))
+  const saves = createSaveCoordinator({
+    list: async () => [],
+    get: async () => ({ status: 'not-found' }),
+    put: async () => ({ status: 'stored' }),
+    delete: async () => 'not-found',
+    dispose() {},
+  }, { createId: () => 'teste', now: () => '2030-01-01T00:00:00.000Z', restore: restoreLocalEngineFromSave })
+  const flow = createGameFlow(publish, createClock, saves, dependencies)
+  return { flow, publish, dependencies, createClock }
 }
 
 function pendingSession() {
@@ -122,7 +133,7 @@ it('bloqueia uma segunda submissão e a navegação ao menu enquanto a primeira 
 })
 
 it('descarta uma inicialização concluída após a desmontagem sem publicar a partida', async () => {
-  const { flow, publish, dependencies } = setup()
+  const { flow, publish, dependencies, createClock } = setup()
   const pending = pendingSession()
   const result = createLocalEngine('0')
   assert(result.ok)
@@ -138,6 +149,7 @@ it('descarta uma inicialização concluída após a desmontagem sem publicar a p
   await opening
   expect(publish.mock.calls.map(([screen]) => screen.kind)).toEqual(['new-game', 'new-game'])
   expect(dispose).toHaveBeenCalledTimes(1)
+  expect(createClock).not.toHaveBeenCalled()
   expect(session.getSnapshot().status).toBe('disposed')
 })
 
@@ -149,9 +161,14 @@ it('encerra a sessão ao voltar e cria outra sessão independente para a mesma s
   assert(first?.kind === 'game')
   const initial = first.session.getSnapshot().game
   const dispose = vi.spyOn(first.session, 'dispose')
+  const disposeClock = vi.spyOn(first.clock, 'dispose')
+  first.clock.setSpeed(10)
+  flow.requestExit()
   flow.returnToMenu()
   expect(publish.mock.lastCall?.[0]).toEqual({ kind: 'menu' })
   expect(dispose).toHaveBeenCalledTimes(1)
+  expect(disposeClock).toHaveBeenCalledTimes(1)
+  expect(first.clock.getSnapshot().status).toBe('disposed')
   expect(first.session.getSnapshot().status).toBe('disposed')
 
   flow.openNewGame()
@@ -159,8 +176,26 @@ it('encerra a sessão ao voltar e cria outra sessão independente para a mesma s
   const second = publish.mock.lastCall?.[0]
   assert(second?.kind === 'game')
   expect(second.session).not.toBe(first.session)
+  expect(second.clock).not.toBe(first.clock)
+  expect(second.clock.getSnapshot()).toMatchObject({ status: 'awaiting-country', speed: 1 })
   expect(second.session.getSnapshot().game).toEqual(initial)
   expect(second.session.getSnapshot().game).not.toBe(initial)
   flow.dispose()
   expect(second.session.getSnapshot().status).toBe('disposed')
+})
+
+it('libera a sessão se a fábrica do relógio falhar', async () => {
+  const { flow, publish, createClock } = setup()
+  const cause = new Error('Falha ao preparar o relógio.')
+  createClock.mockImplementationOnce((session) => {
+    assert(session.getSnapshot().status === 'ready')
+    throw cause
+  })
+  flow.openNewGame()
+  await flow.startGame('0')
+  expect(createClock.mock.lastCall?.[0].getSnapshot().status).toBe('disposed')
+  expect(publish.mock.lastCall?.[0]).toMatchObject({
+    kind: 'new-game', creation: { status: 'failed', error: { kind: 'unexpected', cause } },
+  })
+  flow.dispose()
 })

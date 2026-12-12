@@ -5,9 +5,10 @@ import styles from './MainMenu.module.css'
 
 interface MainMenuProps {
   onNewGame: () => void
+  onLoadGame: () => void
 }
 
-export function MainMenu({ onNewGame }: MainMenuProps) {
+export function MainMenu({ onNewGame, onLoadGame }: MainMenuProps) {
   return (
     <div className={layout.page}>
       <AppHeader showTitle={false}>
@@ -17,9 +18,12 @@ export function MainMenu({ onNewGame }: MainMenuProps) {
         <section className={styles.intro}>
           <h1 tabIndex={-1}>Simulador <span>de Nações</span></h1>
           <p>Estratégia política em um mundo fictício gerado a cada partida.</p>
-          <button className={layout.primary} type="button" onClick={onNewGame}>
-            Nova partida <span aria-hidden="true">→</span>
-          </button>
+          <div className={styles.actions}>
+            <button className={layout.primary} type="button" onClick={onNewGame}>
+              Nova partida <span aria-hidden="true">→</span>
+            </button>
+            <button className={layout.secondary} type="button" onClick={onLoadGame}>Carregar partida</button>
+          </div>
         </section>
         <div className={styles.illustration} aria-hidden="true">
           <svg viewBox="0 0 460 460" fill="none">
@@ -39,7 +43,6 @@ export function MainMenu({ onNewGame }: MainMenuProps) {
       </main>
       <footer className={styles.footer}>
         <span>Jogo local · Um jogador</span>
-        <span>Salvamento ainda indisponível</span>
       </footer>
     </div>
   )

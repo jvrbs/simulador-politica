@@ -1,0 +1,68 @@
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.1rem;
+  margin-bottom: 1.3rem;
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.date {
+  display: grid;
+  min-inline-size: 11rem;
+  line-height: 1.35;
+}
+
+.label,
+.status,
+.speed {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.date time {
+  color: var(--accent-bright);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.controls,
+.speed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.controls button {
+  min-inline-size: 7.25rem;
+  justify-content: center;
+  font-size: 0.88rem;
+}
+
+.select {
+  font: inherit;
+  min-height: 2.65rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.45rem;
+  background: var(--background);
+  color: var(--accent-bright);
+}
+
+.select:disabled {
+  color: var(--text-muted);
+}
+
+.controls button:focus,
+.select:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.status {
+  margin: 0;
+}

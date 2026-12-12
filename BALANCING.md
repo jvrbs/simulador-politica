@@ -49,7 +49,7 @@ Essas fontes justificam métodos, não os pesos ou coeficientes abaixo. Não cop
 | Crescimento, inflação, desemprego e juros | pontos percentuais (ex.: 4 = 4%) | ver tabelas |
 | Índices de desenvolvimento e apoio | número real 0..100 | não arredondar para exibição antes do cálculo |
 | Ideologia e relação pessoal | -100..100 | 0 neutro, ou ausência de evidência separadamente |
-| Tempo mundial | dias inteiros, calendário gregoriano fictício | sem fuso horário; 12 fechamentos por ano |
+| Tempo mundial | `day` inteiro, com 0 em 01/01/2030 no calendário gregoriano fictício | de 0 a 2.910.981 (31/12/9999) na partida, sem fuso ou horário de verão |
 | Campanha | semana 1..8; rodada 1..3 | calendário separado |
 
 Todos os valores em dinheiro neste modelo são reais (unidade constante); inflação é indicador de pressão sobre preços e bem-estar. Não aplicar inflação automaticamente sobre PIB real, impostos ou estoques. Não introduzir PIB nominal/CPI como segundo estado sem necessidade. Taxas anuais são anualizadas; crescimento populacional e PIB usam composição mensal; juros anuais nominais do modelo são divididos por 12 (regra linear deliberada).
@@ -185,7 +185,11 @@ A seed `33` no alvo de 45% manteve os dois lotes territoriais anteriores, com 1/
 
 ## 5. Relógio e ordem de execução
 
-Em conformidade com ARCHITECTURE §7, um avanço mundial é por dia; velocidade (1×/2×/5×/10×) muda frequência de comandos, não magnitudes. Uma sugestão de UX é 1× = 1 dia por segundo, ajustar por partidas manuais. Fechamento no último dia de cada mês após vencimentos diários. A campanha não altera relógio mundial; nenhum tick, consumo, juros, produção, progresso de rota ou evento mundial em Campaign/Debate/Result. NPCs participantes só alteram estado de campanha. Eleição estrangeira processada em contexto isolado em lote, com aplicação única, sem congelamento global.
+Em P1.3-01, `advance-days` aceita de 1 a 31 dias inteiros após a escolha da nação. Um lote iniciado no dia `d` percorre conceitualmente de `d + 1` até `d + n`, inclusive. O dia zero é a posição inicial. Nesta etapa, o motor atualiza o contador e a revisão. A execução diária e o fechamento serão integrados em P2.
+
+Em P1.3-02, a partida começa pausada em 1×. As opções são 1×, 2×, 5× e 10×, com um dia lógico por segundo real em 1×. A contribuição real por intervalo observado é limitada inicialmente a um segundo. A fração de dia continua válida durante a execução normal. Pausa e mudança de velocidade descartam o acúmulo. O relógio descarta o intervalo enquanto aguarda um avanço e mantém a partida pausada após o retorno de uma aba oculta. Ao carregar, o jogo recupera o dia e a revisão do save e começa pausado em 1×. O tempo offline fica fora da simulação. O horário civil é usado nos metadados do slot.
+
+Na execução mensal planejada, o fechamento ocorre no último dia de cada mês após os vencimentos diários. São doze fechamentos por ano, seguindo as durações gregorianas dos meses. A velocidade do relógio determina a frequência de avanço. As magnitudes das fórmulas continuam definidas por dia ou fechamento, conforme o sistema. Durante `Campaign`, `Debate` e `Result`, mundo e calendário ficam congelados, e NPCs participantes só alteram o estado da campanha. Eleições estrangeiras serão processadas em contexto isolado, com aplicação única em lote e sem congelamento global.
 
 Ordem de fechamento (cada `monthId` uma vez):
 

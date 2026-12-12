@@ -1,7 +1,10 @@
 import { landTerrains, terrainRules } from '../config/terrain.ts'
+import { findInvalidJsonPath, findInvalidRecordPath, isPositiveInteger, isRecord } from '../model/jsonData.ts'
 import type { Terrain, WorldState } from '../model/world.ts'
 import { normalizeGeographicName } from './geographicNames.ts'
 import { axialToIndex } from './hexGeometry.ts'
+
+export { findInvalidJsonPath, isPositiveInteger, isRecord } from '../model/jsonData.ts'
 
 export type WorldValidationCode =
   | 'INVALID_CONFIG' | 'INVALID_JSON' | 'INVALID_STRUCTURE' | 'INVALID_DIMENSIONS'
@@ -22,55 +25,20 @@ export interface WorldValidationIssue {
   readonly path?: string
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isId<Prefix extends string>(value: unknown, prefix: Prefix): value is `${Prefix}:${string}` {
   return typeof value === 'string' && value.startsWith(`${prefix}:`) && value.length > prefix.length + 1
 }
 
-export function isPositiveInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
-}
+const worldFields = ['width', 'height', 'tiles', 'countries', 'provinces'] as const
+const countryFields = ['id', 'name', 'color', 'capitalHexId'] as const
+const provinceFields = ['id', 'name', 'countryId'] as const
+const tileFields = ['id', 'q', 'r', 'terrain', 'countryId', 'provinceId'] as const
 
-export function findInvalidJsonPath(input: unknown): string | null {
-  type Visit = { value: unknown; path: string; leave?: boolean }
-  const pending: Visit[] = [{ value: input, path: '$' }]
-  const active = new WeakSet<object>()
-  const checked = new WeakSet<object>()
-  while (pending.length > 0) {
-    const item = pending.pop()
-    if (!item) break
-    const { value, path } = item
-    if (value === null || typeof value === 'boolean' || typeof value === 'string'
-      || (typeof value === 'number' && Number.isFinite(value) && !Object.is(value, -0))) continue
-    if (typeof value !== 'object' || active.has(value) && !item.leave) return path
-    if (item.leave) {
-      active.delete(value)
-      checked.add(value)
-      continue
-    }
-    if (checked.has(value)) continue
-    const proto: unknown = Object.getPrototypeOf(value)
-    const keys = Reflect.ownKeys(value)
-    if (Array.isArray(value)) {
-      if (proto !== Array.prototype || keys.length !== value.length + 1) return path
-    } else if (proto !== Object.prototype && proto !== null) {
-      return path
-    }
-    active.add(value)
-    pending.push({ value, path, leave: true })
-    for (const key of keys) {
-      if (Array.isArray(value) && key === 'length') continue
-      if (typeof key !== 'string' || (Array.isArray(value) && (!/^\d+$/.test(key) || String(Number(key)) !== key || Number(key) >= value.length))) return path
-      const property = Object.getOwnPropertyDescriptor(value, key)
-      const child = `${path}.${key}`
-      if (!property?.enumerable || !('value' in property)) return child
-      pending.push({ value: property.value, path: child })
-    }
-  }
-  return null
+function checkFields(input: unknown, fields: readonly string[], path: string, issues: WorldValidationIssue[]): boolean {
+  const invalidPath = findInvalidRecordPath(input, fields, path)
+  if (invalidPath === null) return true
+  issues.push({ code: 'INVALID_STRUCTURE', message: 'Campo ausente ou fora do formato geográfico.', path: invalidPath })
+  return false
 }
 
 function checkName(value: unknown, id: string, seen: Set<string>, issues: WorldValidationIssue[]): value is string {
@@ -94,7 +62,9 @@ function checkEntityId(key: string, id: unknown, prefix: 'country' | 'province',
   if (id !== key) issues.push({ code: 'DICTIONARY_KEY', message: 'A chave do dicionário diverge do ID.', entityId: id, path: key })
 }
 
-function readEntities(countryInput: Record<string, unknown>, provinceInput: Record<string, unknown>, issues: WorldValidationIssue[]) {
+function readEntities(
+  countryInput: Record<string, unknown>, provinceInput: Record<string, unknown>, issues: WorldValidationIssue[], strict: boolean,
+) {
   const countries: WorldState['countries'] = {}
   const provinces: WorldState['provinces'] = {}
   const names = new Set<string>()
@@ -105,6 +75,7 @@ function readEntities(countryInput: Record<string, unknown>, provinceInput: Reco
       issues.push({ code: 'INVALID_STRUCTURE', message: 'País deve ser um objeto.', entityId: key })
       continue
     }
+    if (strict && !checkFields(record, countryFields, `$.countries.${key}`, issues)) continue
     const { id, name, color, capitalHexId } = record
     checkEntityId(key, id, 'country', ids, issues)
     const validName = checkName(name, key, names, issues)
@@ -123,6 +94,7 @@ function readEntities(countryInput: Record<string, unknown>, provinceInput: Reco
       issues.push({ code: 'INVALID_STRUCTURE', message: 'Província deve ser um objeto.', entityId: key })
       continue
     }
+    if (strict && !checkFields(record, provinceFields, `$.provinces.${key}`, issues)) continue
     const { id, name, countryId } = record
     checkEntityId(key, id, 'province', ids, issues)
     const validName = checkName(name, key, names, issues)
@@ -138,7 +110,7 @@ function isTerrain(terrain: unknown): terrain is Terrain {
   return terrain === 'sea' || landTerrains.some((land) => land === terrain)
 }
 
-export function readWorldInput(input: unknown, issues: WorldValidationIssue[]): WorldState | null {
+export function readWorldInput(input: unknown, issues: WorldValidationIssue[], strict = false): WorldState | null {
   const jsonPath = findInvalidJsonPath(input)
   if (jsonPath !== null) {
     issues.push({ code: 'INVALID_JSON', message: 'O valor não preserva a representação JSON do mundo.', path: jsonPath })
@@ -148,13 +120,14 @@ export function readWorldInput(input: unknown, issues: WorldValidationIssue[]): 
     issues.push({ code: 'INVALID_STRUCTURE', message: 'O mundo exige hexágonos e dicionários de países e províncias.' })
     return null
   }
+  if (strict && !checkFields(input, worldFields, '$', issues)) return null
   const { width, height } = input
   if (!isPositiveInteger(width) || !isPositiveInteger(height) || width * height > terrainRules.maxTiles) {
     issues.push({ code: 'INVALID_DIMENSIONS', message: 'Dimensões inválidas ou acima do limite do gerador.' })
     return null
   }
   const dimensions = { width, height }
-  const { countries, provinces } = readEntities(input.countries, input.provinces, issues)
+  const { countries, provinces } = readEntities(input.countries, input.provinces, issues, strict)
   const tiles: WorldState['tiles'] = []
   const ids = new Set<string>()
   const positions = new Set<number>()
@@ -166,6 +139,7 @@ export function readWorldInput(input: unknown, issues: WorldValidationIssue[]): 
       issues.push({ code: 'INVALID_STRUCTURE', message: 'Hexágono deve ser um objeto.', path })
       continue
     }
+    if (strict && !checkFields(tile, tileFields, `$.${path}`, issues)) continue
     const { id, q, r, terrain, countryId, provinceId } = tile
     if (!isId(id, 'hex')) {
       issues.push({ code: 'INVALID_ID', message: 'Identificador de hexágono malformado.', path })

@@ -252,6 +252,43 @@ it('serializa o comando, leitura, publicação, exportação e comando seguinte'
   session.dispose()
 })
 
+it('exporta o dia publicado pelo avanço anterior na fila e preserva a store após rejeição', async () => {
+  const session = await createGameSession(localPort())
+  const initial = session.getSnapshot()
+  const subscriber = vi.fn(session.getSnapshot)
+  const unsubscribe = session.subscribe(subscriber)
+  const results = await Promise.all([
+    session.dispatch(chooseFirst),
+    session.dispatch({ type: 'advance-days', days: 31 }),
+    session.exportState(),
+    session.dispatch({ type: 'advance-days', days: 32 }),
+    session.dispatch({ type: 'advance-days', days: 1 }),
+    session.exportState(),
+  ])
+
+  expect(results).toMatchObject([
+    { ok: true, revision: 1 },
+    { ok: true, revision: 2, daysAdvanced: 31 },
+    { day: 31, revision: 2 },
+    { ok: false, code: 'invalid-days', revision: 2 },
+    { ok: true, revision: 3, daysAdvanced: 1 },
+    { day: 32, revision: 3 },
+  ])
+  expect(subscriber.mock.results.map((result) => result.value?.game)).toMatchObject([
+    { day: 0, date: { year: 2030, month: 1, day: 1 } },
+    { day: 31, date: { year: 2030, month: 2, day: 1 } },
+    { day: 32, date: { year: 2030, month: 2, day: 2 } },
+  ])
+  const final = session.getSnapshot()
+  expect(final.game?.world).toBe(initial.game?.world)
+  await expect(session.dispatch({ type: 'advance-days', days: 0 }))
+    .resolves.toMatchObject({ ok: false, code: 'invalid-days', revision: 3 })
+  expect(session.getSnapshot()).toBe(final)
+  expect(subscriber).toHaveBeenCalledTimes(3)
+  unsubscribe()
+  session.dispose()
+})
+
 it('bloqueia a fila após erro inesperado e publica o último snapshot como falho', async () => {
   const { port, initial } = fakePort()
   const cause = new Error('O adaptador falhou ao executar o comando.')
