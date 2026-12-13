@@ -1,10 +1,12 @@
+import { terminalEvaluations } from '../fixtures/terminalEvaluations.ts'
 import type { SaveLookup, SaveStorageErrorCode } from '../../src/application/ports/saveRepository.ts'
 import { createSimulationClock } from '../../src/application/clock/simulationClock.ts'
 import { createSaveEnvelope, validateSaveEnvelope } from '../../src/application/saves/saveEnvelope.ts'
 import type { SaveEnvelope } from '../../src/application/saves/saveEnvelope.ts'
 import { createGameSession } from '../../src/application/session/gameSession.ts'
 import type { GameSession } from '../../src/application/session/gameSession.ts'
-import { maxGameDay } from '../../src/engine/core/calendar.ts'
+import { completedEconomicMonths, maxGameDay } from '../../src/engine/core/calendar.ts'
+import { getEconomicActionAvailability } from '../../src/engine/systems/economicActions.ts'
 import { createLocalEngine, restoreLocalEngineFromSave } from '../../src/infrastructure/engine/localEngineAdapter.ts'
 import { createIndexedDbSaveRepository, indexedDbSaveSettings } from '../../src/infrastructure/persistence/indexedDbSaveRepository.ts'
 
@@ -465,12 +467,30 @@ async function runAudit(databaseName: string) {
   try {
     const initial = await makeEnvelope(session, 'original')
     assert((await repository.put(initial, 'create')).status === 'stored', 'O save original deveria ser inserido.')
+    const { seed, rngState, world, day, revision, selectedPlayerCountryId, config: { terrain, provinceSize } } = initial.state
+    const legacy = {
+      ...initial, id: 'p1', rulesVersion: '1',
+      state: { schemaVersion: 2, seed, rngState, world, day, revision, selectedPlayerCountryId, config: { terrain, provinceSize } },
+    }
+    const legacyBalance = { ...initial.state.config.balance, balanceVersion: 1 }
+    Reflect.deleteProperty(legacyBalance, 'fiscal')
+    const preFiscal = {
+      ...initial, id: 'p2-02', rulesVersion: '2',
+      state: {
+        schemaVersion: 3, seed, rngState, world, day: 60, revision: 3, selectedPlayerCountryId: 'country:1',
+        countryNationalStates: initial.state.countryNationalStates, config: { terrain, provinceSize, balance: legacyBalance },
+      },
+    }
     const incompatibilities = [
       { input: { ...initial, id: 'formato', saveFormatVersion: 99 }, status: 'incompatible', code: 'incompatible-save-format' },
       { input: { ...initial, id: 'motor', engineVersion: 'future' }, status: 'incompatible', code: 'incompatible-engine-version' },
       { input: { ...initial, id: 'gerador', generatorVersion: 'future' }, status: 'incompatible', code: 'incompatible-generator-version' },
       { input: { ...initial, id: 'regras', rulesVersion: 'future' }, status: 'incompatible', code: 'incompatible-rules-version' },
       { input: { ...initial, id: 'schema', state: { ...initial.state, schemaVersion: 99 } }, status: 'incompatible', code: 'incompatible-state-schema' },
+      { input: legacy, status: 'incompatible', code: 'incompatible-rules-version' },
+      { input: { ...legacy, id: 'schema-p1', rulesVersion: initial.rulesVersion }, status: 'incompatible', code: 'incompatible-state-schema' },
+      { input: preFiscal, status: 'incompatible', code: 'incompatible-rules-version' },
+      { input: { ...preFiscal, id: 'schema-p2-02', rulesVersion: initial.rulesVersion }, status: 'incompatible', code: 'incompatible-state-schema' },
       { input: { ...initial, id: 'prng', state: { ...initial.state, rngState: { ...initial.state.rngState, version: 99 } } },
         status: 'invalid', code: 'invalid-state', message: 'Algoritmo ou versão do PRNG incompatível.' },
       { input: { ...initial, id: 'dimensao', state: { ...initial.state, world: { ...initial.state.world, width: initial.state.world.width + 1 } } },
@@ -529,9 +549,18 @@ async function runAudit(databaseName: string) {
     assertEqual(await readRaw(databaseName, initial.id), changed, 'A exclusão alterou um slot diferente.')
     await auditConnectionLoss(databaseName, changed)
 
+    assert((await session.dispatch(choose)).ok, 'Escolha de nação na fixture terminal rejeitada.')
+    await dispatchDays(session, 30)
+    const january = await session.exportState()
+    assert(january.lastMonthlyClosing !== null, 'Janeiro deveria ter fechado.')
+    for (const governor of Object.values(january.governors)) {
+      assert(governor, 'Governante ausente na fixture terminal.')
+      governor.lastDecisionMonth = completedEconomicMonths(maxGameDay)
+    }
     const terminalState = {
-      ...initial.state, selectedPlayerCountryId: 'country:1', day: maxGameDay, revision: 1 + Math.ceil(maxGameDay / 31),
-    } as const
+      ...january, decisionJournal: { ...january.decisionJournal, latest: terminalEvaluations(january.governors, maxGameDay) }, day: maxGameDay, revision: 1 + Math.ceil(maxGameDay / 31),
+      lastMonthlyClosing: { ...january.lastMonthlyClosing, year: 9999, month: 12 },
+    }
     const terminal = createSaveEnvelope(terminalState, { id: 'terminal', name: 'Último dia', createdAt, updatedAt: createdAt })
     assert(terminal.ok && (await repository.put(terminal.envelope, 'create')).status === 'stored', 'Save terminal rejeitado.')
     const terminalPort = restoreLocalEngineFromSave(found(await repository.get('terminal')))
@@ -572,9 +601,80 @@ async function runAudit(databaseName: string) {
   }
 }
 
+async function persistMonthBoundary(repository: ReturnType<typeof createIndexedDbSaveRepository>, phase: 'prepare' | 'verify') {
+  if (phase === 'prepare') {
+    const session = await makeSession('0')
+    try {
+      assert((await session.dispatch(choose)).ok, 'Escolha rejeitada na verificação mensal.')
+      await dispatchDays(session, 29)
+      assert((await session.dispatch({ type: 'economic-action', actionId: 'policy.stance', payload: { target: 1 } })).ok,
+        'Estímulo rejeitado antes do primeiro fechamento.')
+      assert((await session.dispatch({ type: 'economic-action', actionId: 'tax.set', payload: { taxRate: 0.29 } })).ok,
+        'Tributo rejeitado antes do primeiro fechamento.')
+      const before = await makeEnvelope(session, 'antes-fechamento')
+      await dispatchDays(session, 1)
+      const after = await makeEnvelope(session, 'apos-fechamento')
+      assert(before.state.lastMonthlyClosing === null && after.state.lastMonthlyClosing?.month === 1, 'Fronteira mensal incorreta.')
+      await dispatchDays(session, 1)
+      await dispatchDays(session, 29)
+      const active = await makeEnvelope(session, 'politicas-ativas')
+      for (const save of [before, after, active]) assert((await repository.put(save)).status === 'stored', 'Falha ao gravar fronteira mensal.')
+    } finally {
+      session.dispose()
+    }
+    return
+  }
+
+  const before = found(await repository.get('antes-fechamento'))
+  const after = found(await repository.get('apos-fechamento'))
+  assert(before.state.day === 29 && after.state.day === 30 && after.state.lastMonthlyClosing?.month === 1, 'Registros mensais divergentes.')
+  const active = found(await repository.get('politicas-ativas'))
+  const early = restoreLocalEngineFromSave(before)
+  const closed = restoreLocalEngineFromSave(after)
+  const resumed = restoreLocalEngineFromSave(active)
+  assert(early.ok && closed.ok && resumed.ok, 'Falha ao restaurar a fronteira do fechamento após recarga.')
+  try {
+    assertEqual(await early.port.exportState(), before.state, 'O fechamento aconteceu durante a restauração.')
+    assert((await early.port.dispatch({ type: 'advance-days', days: 1 })).ok, 'Fechamento rejeitado após restauração.')
+    assertEqual(await early.port.exportState(), after.state, 'O fechamento retomado divergiu do original.')
+    assertEqual(await closed.port.exportState(), after.state, 'Estado após fechamento alterado durante a restauração.')
+    assert((await closed.port.dispatch({ type: 'advance-days', days: 1 })).ok, 'Primeiro dia de fevereiro rejeitado.')
+    assertEqual(await closed.port.exportState(), { ...after.state, day: 31, revision: after.state.revision + 1 },
+      'Janeiro foi processado novamente no primeiro dia de fevereiro.')
+    assertEqual(await resumed.port.exportState(), active.state, 'Políticas foram reaplicadas durante a restauração.')
+    assert((await closed.port.dispatch({ type: 'advance-days', days: 29 })).ok, 'Continuidade da partida de controle rejeitada.')
+    assertEqual(await closed.port.exportState(), active.state, 'O slot com políticas ativas divergiu do avanço contínuo.')
+    const snapshot = await resumed.port.getSnapshot()
+    assert(snapshot.governors['country:1'] === undefined, 'IA não deve administrar a nação escolhida.')
+    const autonomous = Object.entries(snapshot.governors).filter(([id, governor]) => {
+      const actions = snapshot.countryNationalStates[id as `country:${string}`]?.economicPolicy.actions
+      return governor?.lastDecisionMonth === 2 && actions && Object.values(actions).some((action) => action.acceptedCount > 0)
+    })
+    assert(autonomous.length > 0, 'A fixture deve restaurar decisões autônomas já aceitas.')
+    assert(snapshot.decisionJournal.records['country:1']?.length === 2, 'Decisões do jogador ausentes após recarga.')
+    assert(snapshot.decisionJournal.records['country:5']?.some((record) => record.actor.kind === 'governor'),
+      'Decisões de NPC ausentes após recarga.')
+    assert(snapshot.decisionJournal.latest['country:5']?.day === 58, 'Última avaliação do NPC ausente após recarga.')
+    const policy = snapshot.countryNationalStates['country:1']?.economicPolicy
+    assert(policy?.stanceTarget === 1 && policy.stanceEffective === 0.4375, 'A orientação ativa não sobreviveu à recarga.')
+    const adjust = { type: 'economic-action', actionId: 'tax.set', payload: { taxRate: 0.30 } } as const
+    const remaining = getEconomicActionAvailability(snapshot, adjust)
+    assert(!remaining.ok && remaining.code === 'action-cooldown' && remaining.remainingMonths === 1, 'Cooldown não preservado.')
+    assert((await resumed.port.dispatch({ type: 'advance-days', days: 29 })).ok, 'Março rejeitado na partida restaurada.')
+    assert((await resumed.port.dispatch(adjust)).ok, 'Tributo bloqueado após o terceiro fechamento.')
+    const stance = await resumed.port.dispatch({ type: 'economic-action', actionId: 'policy.stance', payload: { target: 0 } })
+    assert(!stance.ok && stance.code === 'action-cooldown', 'Cooldown da orientação terminou antes do sexto fechamento.')
+  } finally {
+    early.port.dispose()
+    closed.port.dispose()
+    resumed.port.dispose()
+  }
+}
+
 async function persistAcrossPages(databaseName: string, phase: 'prepare' | 'verify') {
   const repository = createIndexedDbSaveRepository({ databaseName })
   try {
+    await persistMonthBoundary(repository, phase)
     if (phase === 'prepare') {
       const session = await makeSession('64')
       try {
@@ -591,8 +691,18 @@ async function persistAcrossPages(databaseName: string, phase: 'prepare' | 'veri
     const expected = await makeSession('64')
     try {
       assert((await expected.dispatch(choose)).ok, 'Escolha rejeitada.')
+      const opening = await expected.exportState()
       await dispatchDays(expected, 1826)
       assertEqual(envelope.state, await expected.exportState(), 'O estado persistido divergiu após reabrir a página.')
+      const evolved = envelope.state.countryNationalStates['country:1']
+      const original = opening.countryNationalStates['country:1']
+      const last = envelope.state.lastMonthlyClosing?.countries['country:1']
+      assert(evolved && original && last && evolved.economy.annualRealGdp !== original.economy.annualRealGdp
+        && evolved.demography.population !== original.demography.population
+        && evolved.social.health !== original.social.health,
+      'A recarga precisa preservar indicadores que evoluíram em múltiplos fechamentos.')
+      assert(evolved.publicPerception.initialQualityOfLife === original.publicPerception.initialQualityOfLife
+        && Number.isFinite(last.evolution.qualityOfLife), 'A recarga precisa preservar a referência inicial e a qualidade realizada.')
       await continuePair(expected, envelope)
       return { phase, passed: 1, day: envelope.state.day, revision: envelope.state.revision }
     } finally {

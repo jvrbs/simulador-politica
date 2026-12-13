@@ -86,3 +86,36 @@ export function dayToDate(day: number): GameDate {
   }
   return { year, month, day: dayOfMonth }
 }
+
+export function lastClosedMonth(day: number): { year: number; month: number } | null {
+  const date = dayToDate(day)
+  if (date.day === daysInMonth(date.year, date.month)) return { year: date.year, month: date.month }
+  if (date.year === origin.year && date.month === origin.month) return null
+  return date.month === 1 ? { year: date.year - 1, month: commonMonthLengths.length } : { year: date.year, month: date.month - 1 }
+}
+
+export function economicMonthNumber({ year, month }: { year: number; month: number }): number {
+  return (year - origin.year) * commonMonthLengths.length + month - origin.month + 1
+}
+
+export function completedEconomicMonths(day: number): number {
+  const last = lastClosedMonth(day)
+  return last === null ? 0 : economicMonthNumber(last)
+}
+
+/** Últimos dias de mês no intervalo (fromDay, throughDay]. */
+export function* reachedMonthEnds(fromDay: number, throughDay: number) {
+  const from = dayToDate(fromDay)
+  let { year, month } = from
+  let end = fromDay + daysInMonth(year, month) - from.day
+  while (end <= throughDay) {
+    if (end > fromDay) yield { year, month }
+    if (end === maxGameDay) break
+    month += 1
+    if (month > commonMonthLengths.length) {
+      month = 1
+      year += 1
+    }
+    end += daysInMonth(year, month)
+  }
+}

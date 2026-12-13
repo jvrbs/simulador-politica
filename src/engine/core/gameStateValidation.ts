@@ -1,7 +1,14 @@
+import { copyDecisionJournal } from '../model/decisionJournal.ts'
+import type { DecisionJournal } from '../model/decisionJournal.ts'
+import { invalidDecisionJournalPath } from './decisionJournalValidation.ts'
+import { invalidGovernorsPath } from '../ai/governors.ts'
+import { readBalanceConfig } from '../config/balance.ts'
 import { calendarConfig } from '../config/calendar.ts'
 import { landTerrains } from '../config/terrain.ts'
 import { copyGameConfig, gameSchemaVersion } from '../model/game.ts'
 import type { GameState } from '../model/game.ts'
+import { copyGovernors } from '../model/governor.ts'
+import type { Governors } from '../model/governor.ts'
 import { findInvalidJsonPath, findInvalidRecordPath, getOwnDataField, isNonNegativeInteger, isPlainRecord } from '../model/jsonData.ts'
 import { isCountryId } from '../model/world.ts'
 import { restoreRandom } from '../random/random.ts'
@@ -9,10 +16,12 @@ import type { RandomState } from '../random/random.ts'
 import type { AllCountryTerritorialStats } from '../selectors/countryTerritorialStats.ts'
 import { isValidProvinceSize, isValidTerrainConfig, readValidatedWorld } from '../world/validateWorld.ts'
 import type { WorldValidationIssue } from '../world/validateWorld.ts'
-import { maxGameDay } from './calendar.ts'
+import { completedEconomicMonths, maxGameDay } from './calendar.ts'
+import { readMonthlyClosing } from './monthlyClosingValidation.ts'
+import { readNationalStates } from './nationalStateValidation.ts'
 
-const stateFields = ['schemaVersion', 'seed', 'config', 'rngState', 'day', 'revision', 'selectedPlayerCountryId', 'world'] as const
-const configFields = ['terrain', 'provinceSize'] as const
+const stateFields = ['schemaVersion', 'seed', 'config', 'rngState', 'day', 'revision', 'selectedPlayerCountryId', 'world', 'countryNationalStates', 'governors', 'decisionJournal', 'lastMonthlyClosing'] as const
+const configFields = ['terrain', 'provinceSize', 'balance'] as const
 const terrainFields = [
   'width', 'height', 'countryCount', 'water', 'landTilesPerCountry', 'fieldTilesPerCountry', 'landTargets',
   'biomeTolerance', 'maxAttempts',
@@ -81,12 +90,11 @@ export function validateGameState(input: unknown): GameStateValidationResult {
     return invalid('$.selectedPlayerCountryId', 'Identificador da nação escolhida inválido.')
   }
 
-  // O catálogo atual permite somente uma escolha seguida de lotes de avanço.
   if (selectedPlayerCountryId === null) {
     if (day !== 0) return invalid('$.day', 'O dia deve ser zero antes da escolha da nação.')
     if (revision !== 0) return invalid('$.revision', 'A revisão deve ser zero antes da escolha da nação.')
-  } else if (revision < 1 + Math.ceil(day / calendarConfig.maxDaysPerCommand) || revision > 1 + day) {
-    return invalid('$.revision', 'A revisão é incompatível com a escolha da nação e os dias avançados.')
+  } else if (revision < 1 + Math.ceil(day / calendarConfig.maxDaysPerCommand)) {
+    return invalid('$.revision', 'A revisão é menor que o mínimo exigido pelos dias avançados.')
   }
 
   const configPath = findInvalidRecordPath(config, configFields, '$.config')
@@ -99,6 +107,9 @@ export function validateGameState(input: unknown): GameStateValidationResult {
   if (jsonPath !== null) return invalid(`$.config${jsonPath.slice(1)}`, 'Parâmetro sem representação JSON estável.')
   if (!isValidTerrainConfig(terrain)) return invalid('$.config.terrain', 'Configuração de terreno inválida.')
   if (!isValidProvinceSize(provinceSize)) return invalid('$.config.provinceSize', 'Limites de tamanho provincial inválidos.')
+
+  const balance = readBalanceConfig(config.balance, '$.config.balance')
+  if (!balance.ok) return invalid(balance.path, 'Parâmetro de inicialização nacional inválido.')
 
   const randomPath = findInvalidRecordPath(input.rngState, randomFields, '$.rngState')
   if (randomPath !== null) return invalid(randomPath, 'Campos do estado do PRNG inválidos.')
@@ -123,11 +134,39 @@ export function validateGameState(input: unknown): GameStateValidationResult {
     return invalid('$.selectedPlayerCountryId', 'A nação escolhida não existe na geografia fornecida.')
   }
 
+  const completed = completedEconomicMonths(day)
+  const national = readNationalStates(
+    input.countryNationalStates, geographic.world.countries, selectedPlayerCountryId, completed, '$.countryNationalStates',
+  )
+  if (!national.ok) return invalid(national.path, 'Estado nacional inválido ou incompatível com os países do mundo.')
+
+  if (selectedPlayerCountryId !== null) {
+    const actions = national.countries[selectedPlayerCountryId]?.economicPolicy.actions
+    if (!actions) return invalid('$.countryNationalStates', 'Faltam as decisões econômicas da nação escolhida.')
+    const economicRevisions = Object.values(actions).reduce((sum, { acceptedCount }) => sum + acceptedCount, 0)
+    const advanceRevisions = revision - 1 - economicRevisions
+    if (advanceRevisions < Math.ceil(day / calendarConfig.maxDaysPerCommand) || advanceRevisions > day) {
+      return invalid('$.revision', 'A revisão é incompatível com as decisões econômicas e os dias avançados.')
+    }
+  }
+
+  const governorCountries = Object.keys(geographic.world.countries).filter(isCountryId).filter((id) => id !== selectedPlayerCountryId)
+  const governorPath = invalidGovernorsPath(input.governors, governorCountries, completed)
+  if (governorPath !== null) return invalid(governorPath, 'Perfil ou cursor de governante inválido.')
+
+  const monthly = readMonthlyClosing(input.lastMonthlyClosing, day, national.countries, geographic.countryTerritorialStats, balance.config)
+  if (!monthly.ok) return invalid(monthly.path, 'Fechamento mensal incompatível com o calendário ou a contabilidade da partida.')
+
+  const journalPath = invalidDecisionJournalPath(input.decisionJournal, national.countries, selectedPlayerCountryId, day)
+  if (journalPath !== null) return invalid(journalPath, 'Histórico econômico incompatível com a partida.')
+
   return {
     ok: true,
     state: {
-      schemaVersion, seed, config: copyGameConfig({ terrain, provinceSize }), rngState, day, revision,
-      selectedPlayerCountryId, world: geographic.world,
+      schemaVersion, seed, config: copyGameConfig({ terrain, provinceSize, balance: balance.config }), rngState, day, revision,
+      selectedPlayerCountryId, world: geographic.world, countryNationalStates: national.countries,
+      governors: copyGovernors(input.governors as Governors), decisionJournal: copyDecisionJournal(input.decisionJournal as DecisionJournal),
+      lastMonthlyClosing: monthly.closing,
     },
     countryTerritorialStats: geographic.countryTerritorialStats,
     warnings: geographic.warnings,

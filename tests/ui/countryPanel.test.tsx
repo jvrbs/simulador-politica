@@ -23,7 +23,7 @@ describe('painel nacional', () => {
     assert(country)
     expect(game.countryTerritorialStats[country.id]).toMatchObject({ area: 89, provinceCount: 6, terrainCounts: { field: 38, forest: 4, mountain: 41, desert: 6 }, foodPotential: 380, materialPotential: 524 })
     const html = renderToStaticMarkup(<CountryPanel game={game} inspectedCountryId={country.id} selectedHexId={country.capitalHexId} />)
-    for (const text of ['Arraélia', '89', '42,7%', '4,5%', '46,1%', '6,7%', '380', '524', country.capitalHexId, 'Província:', 'produção efetiva ainda não é simulada']) expect(html).toContain(text)
+    for (const text of ['Arraélia', '89', '42,7%', '4,5%', '46,1%', '6,7%', '380', '524', country.capitalHexId, 'Província:', 'Os fluxos realizados ficam em Economia']) expect(html).toContain(text)
   })
 
   it.each(['0', '32', '64'])('mantém contagens, percentuais e potenciais do snapshot para todos os países da seed %s', (seed) => {

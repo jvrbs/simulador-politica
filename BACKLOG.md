@@ -230,7 +230,18 @@ Estas pendências estão no `ROADMAP.md` §14 e no `BALANCING.md` §§16–18. D
 | R-11 | Frequência de crises, ritmo do jogo, relatório e repetitividade | M3 | Partidas completas, notícias compreensíveis, histórico coerente e relatório baseado em decisões efetivas. |
 | R-12 | Desempenho e necessidade de Web Worker | A partir de P2, por medição | Comparar responsividade e tempo de tick; migrar execução apenas se necessário; mesma sequência determinística de resultados. |
 
-Os ensaios Python registrados no BALANCING são reduzidos e preliminares; não constituem validação do motor completo. Os riscos R-04 e R-05 merecem prioridade dentro de P2. Não usar os resultados de uma única seed como prova de balanceamento.
+Os ensaios preliminares em Python foram complementados pela matriz pareada do motor TypeScript na P2-08. R-04 e R-05 seguem em acompanhamento. A evidência de balanceamento vem de várias seeds, com choques controlados e horizontes distintos.
+
+**Após o encerramento da P2.** O proprietário concluiu a revisão e aprovou o marco. Os itens abaixo ficam registrados para avaliação futura.
+
+- **P3.** Verificar se a vantagem de juros baixos com estímulo permanente persiste na prática. Acompanhar como inflação, emprego e renda de políticas econômicas são percebidos durante mandatos e eleições. O horizonte experimental de quatro anos serve de referência.
+- **Fiscal.** Acompanhar dívida acumulada e sustentabilidade depois da recuperação, inclusive a exposição a cortes persistentes no perfil estático de 24%. A exigência de seis meses para expansão fica como variante experimental.
+- **M2.** Acompanhar o abastecimento com instrumentos de oferta. O coeficiente demográfico de 2,2 teve efeito modesto sobre cobertura em partidas normais. A capacidade fixa de produção ainda limita a recuperação de escassez sintética.
+
+- **Persistência.** Saves incompatíveis continuam identificados e preservados. Uma eventual migração exige contrato, implementação e verificação próprios.
+- **Desempenho.** Web Workers ficam adiados. Reavaliar se medições de futuros marcos mostrarem necessidade.
+
+[Evidências e alternativas](BALANCING.md#179-p2-08--calibração-integrada)
 
 ## 12. Fora da direção atual
 

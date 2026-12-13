@@ -76,6 +76,7 @@ it('publica uma única revisão, conserva geografia e RNG e rejeita uma troca de
   expect(await session.dispatch({ type: 'choose-country', countryId: celseena.id }))
     .toMatchObject({ ok: false, code: 'country-already-chosen', revision: 1 })
   expect(session.getSnapshot()).toBe(accepted)
+  delete before.governors[arra.id]
   expect(await session.exportState()).toEqual({ ...before, selectedPlayerCountryId: arra.id, revision: 1 })
   session.dispose()
 })

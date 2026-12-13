@@ -1,8 +1,10 @@
+import { terminalEvaluations } from '../fixtures/terminalEvaluations.ts'
 import { assert, expect, it, vi } from 'vitest'
 import { createSimulationClock } from '../../src/application/clock/simulationClock.ts'
 import { createGameSession } from '../../src/application/session/gameSession.ts'
-import { maxGameDay } from '../../src/engine/core/calendar.ts'
-import { createGame } from '../../src/engine/core/game.ts'
+import { completedEconomicMonths, maxGameDay } from '../../src/engine/core/calendar.ts'
+import { createGame, restoreGame } from '../../src/engine/core/game.ts'
+import { closeMonth } from '../../src/engine/systems/monthlyClosing.ts'
 import { createLocalEngine } from '../../src/infrastructure/engine/localEngineAdapter.ts'
 import { controlledClock } from './controlledClock.ts'
 
@@ -251,13 +253,19 @@ it.each(['day-limit-exceeded', 'country-not-chosen', 'invalid-days'] as const)(
 it('limita o lote aos dias restantes, publica 31/12/9999 e para sem nova tentativa', async () => {
   const game = createGame('0')
   assert(game.ok)
-  const { engine } = game
-  assert(engine.dispatch(choose).ok)
-  for (let remaining = maxGameDay - 2; remaining > 0;) {
-    const days = Math.min(remaining, 31)
-    assert(engine.dispatch({ type: 'advance-days', days }).ok)
-    remaining -= days
+  assert(game.engine.dispatch(choose).ok)
+  const opening = game.engine.exportState()
+  const november = closeMonth({ year: 9999, month: 11 }, opening.countryNationalStates,
+    game.engine.getSnapshot().countryTerritorialStats, opening.config.balance)
+  const day = maxGameDay - 2
+  for (const governor of Object.values(opening.governors)) {
+    assert(governor)
+    governor.lastDecisionMonth = completedEconomicMonths(day)
   }
+  opening.decisionJournal.latest = terminalEvaluations(opening.governors, day)
+  const restored = restoreGame({ ...opening, ...november, day, revision: 1 + Math.ceil(day / 31) })
+  assert(restored.ok)
+  const { engine } = restored
   const dispatch = vi.fn(async (command: unknown) => engine.dispatch(command))
   const session = await createGameSession({
     dispatch,
@@ -342,4 +350,20 @@ it.each(['clock', 'session'] as const)('ignora a conclusão tardia após descart
   expect(time.getTimer()).toBeNull()
   expect(dispatch).toHaveBeenCalledTimes(1)
   dispose()
+})
+
+it('mantém o cooldown econômico durante a pausa mesmo após meses de tempo do agendador', async () => {
+  const { session, clock, time, dispose } = await setup()
+  try {
+    assert((await session.dispatch({ type: 'economic-action', actionId: 'tax.set', payload: { taxRate: 0.30 } })).ok)
+    const before = session.getSnapshot()
+    expect(clock.getSnapshot().status).toBe('paused')
+    time.elapse(180 * 24 * 60 * 60 * 1_000)
+    expect(time.getTimer()).toBeNull()
+    await expect(session.dispatch({ type: 'economic-action', actionId: 'tax.set', payload: { taxRate: 0.31 } }))
+      .resolves.toMatchObject({ ok: false, code: 'action-cooldown', remainingMonths: 3, revision: 2 })
+    expect(session.getSnapshot()).toBe(before)
+  } finally {
+    dispose()
+  }
 })

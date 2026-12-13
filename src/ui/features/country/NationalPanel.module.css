@@ -1,0 +1,176 @@
+.areas {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  margin: 0.9rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.areas button {
+  min-height: 2.65rem;
+  padding: 0.35rem 0.15rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.78rem;
+}
+
+.areas button:hover,
+.areas button[aria-pressed='true'] {
+  color: var(--accent-bright);
+  background: var(--surface-raised);
+  border-bottom-color: var(--accent);
+}
+
+.figures {
+  margin: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.figures > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, auto);
+  align-items: baseline;
+  gap: 0.55rem;
+  padding-block: 0.32rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.figures dt,
+.note {
+  color: var(--text-muted);
+}
+
+.figures dd {
+  margin: 0;
+  max-width: 12rem;
+  text-align: right;
+  font-weight: 600;
+}
+
+.note,
+.proposalStatus,
+.evaluation,
+.error {
+  font-size: 0.82rem;
+}
+
+.details {
+  margin-block: 0.85rem 0.35rem;
+}
+
+.details summary,
+.history summary {
+  color: var(--accent-bright);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.details summary:focus-visible,
+.history summary:focus-visible,
+.form select:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.details .figures {
+  margin-top: 0.42rem;
+}
+
+.form {
+  margin-top: 1rem;
+  padding-top: 0.15rem;
+  border-top: 1px solid var(--border-strong);
+}
+
+.form label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.form fieldset {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.form input,
+.form select {
+  width: 100%;
+  min-height: 2.4rem;
+  padding: 0.42rem 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.4rem;
+  color: var(--text);
+  background: var(--background);
+  font: inherit;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.formActions button {
+  font-size: 0.83rem;
+  min-height: 2.4rem;
+}
+
+.proposalStatus {
+  color: var(--accent-bright);
+}
+
+.error {
+  color: var(--error-text);
+}
+
+.evaluation {
+  background: var(--surface-raised);
+  padding: 0.65rem 0.75rem;
+  margin-block: 0.65rem;
+  border-radius: 0.4rem;
+}
+
+.evaluation p,
+.history p {
+  margin-block: 0.3rem;
+}
+
+.history {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.history li {
+  padding: 0.6rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.history li > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.history li span {
+  color: var(--text-muted);
+}
+
+.history details {
+  margin-top: 0.25rem;
+}

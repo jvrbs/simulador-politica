@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Dispatch } from 'react'
 import type { GameSnapshot } from '../../engine/model/game.ts'
 import type { CountryId } from '../../engine/model/world.ts'
+import type { SubmitEconomicAction } from '../features/country/NationalPolicies.tsx'
 import { CountryList } from '../features/country/CountryList.tsx'
 import { CountryPanel } from '../features/country/CountryPanel.tsx'
 import type { CountryChoiceFeedback } from '../features/country/CountryPanel.tsx'
@@ -19,6 +20,7 @@ interface WorldScreenProps {
   game: GameSnapshot
   onChooseCountry?: Dispatch<CountryId>
   choiceFeedback?: CountryChoiceFeedback | null
+  onEconomicAction?: SubmitEconomicAction
 }
 
 interface WorldView extends MapInspection {
@@ -31,7 +33,7 @@ function initialView(world: MapWorld): WorldView {
   return { world, mode: 'political', confirmingCountryId: null, ...emptyInspection }
 }
 
-export function WorldScreen({ game, onChooseCountry, choiceFeedback }: WorldScreenProps) {
+export function WorldScreen({ game, onChooseCountry, choiceFeedback, onEconomicAction }: WorldScreenProps) {
   const { world, selectedPlayerCountryId } = game
   const [view, setView] = useState(() => initialView(world))
   if (view.world !== world) setView(initialView(world))
@@ -95,10 +97,11 @@ export function WorldScreen({ game, onChooseCountry, choiceFeedback }: WorldScre
         </div>
         <CountryPanel
           game={game}
-          inspectedCountryId={view.inspectedCountryId}
+          inspectedCountryId={view.inspectedCountryId ?? (view.selectedHexId === null ? selectedPlayerCountryId : null)}
           selectedHexId={view.selectedHexId}
           choice={choice}
           choiceFeedback={choiceFeedback}
+          onEconomicAction={onEconomicAction}
         />
       </div>
     </>

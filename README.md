@@ -3,7 +3,7 @@
 **Um jogo em desenvolvimento de estratégia política e simulação nacional em um mundo fictício.**
 
 
-> Projeto pessoal de férias, voltado à diversão, à experimentação e ao aprendizado de React e TypeScript. O nome é provisório. A fundação P1 está concluída e aprovada. Já é possível gerar um mundo por seed, explorar o mapa em três modos, inspecionar países, escolher uma nação, avançar o calendário e gerenciar slots locais. A P2, que prevê a simulação nacional autônoma, ainda não foi iniciada.
+> Projeto pessoal de estratégia política e simulação nacional. O proprietário aprovou a fundação P1 e a **P2 — Mundo vivo**. Já é possível gerar um mundo por seed, explorar o mapa, escolher uma nação, ajustar políticas e acompanhar a economia, a população e as decisões dos países estrangeiros. A P3 é a próxima etapa e ainda não foi iniciada.
 
 ## Sobre o jogo
 
@@ -202,13 +202,13 @@ O bootstrap usa provisoriamente `eslint-parser-oxc` para analisar a sintaxe de T
 
 Cada partida começa em **01 de janeiro de 2030**, pausada em 1×. Escolha uma nação e use **Reproduzir** para avançar. A velocidade 1× pede um dia por segundo real. Também estão disponíveis 2×, 5× e 10×. **Pausar** suspende novos avanços. Se houver um comando em andamento, a barra indica enquanto ele termina. Ao ocultar a aba, a partida pausa e aguarda uma retomada explícita ao retornar.
 
-O relógio envia `advance-days` pela sessão e espera a publicação da nova data. O calendário mundial vai até 31/12/9999, e o dia lógico integra a exportação em memória no schema 2. O relógio descarta o excedente de um segundo por intervalo observado e todo o tempo de espera pela sessão.
+O relógio envia `advance-days` pela sessão e espera a publicação da nova data. O calendário mundial vai até 31/12/9999, e o dia lógico integra a exportação do estado. O relógio descarta o excedente de um segundo por intervalo observado e todo o tempo de espera pela sessão.
 
 Na P1.3-01, o teste headless de 100 anos conferiu a data de cada lote com uma referência independente. Na P1.3-02, passaram 413 testes automatizados, incluindo os dez hashes geográficos de referência, e as 46 verificações da fixture no Firefox 161.0.1. Também foram verificados os controles temporais, a troca real de aba e a exploração do mapa durante o avanço. Os resultados estão registrados no [roadmap](ROADMAP.md#6-p13--tempo-e-persistência).
 
 ### Exportação e restauração em memória
 
-A API headless exporta o estado pela fila da sessão e permite criar um envelope de formato 1 com o `GameState` de schema 2. A sessão restaurada preserva seed, configuração, PRNG, dia lógico, revisão, nação e geografia. O motor deriva a data e os indicadores na abertura. Os metadados do envelope são fornecidos pelo chamador.
+A API headless exporta o estado pela fila da sessão e permite criar um envelope de formato 1 com o `GameState` de schema 8. A sessão restaurada preserva seed, configuração, PRNG, dia lógico, revisão, nação, geografia, o estado nacional salvo e o último fechamento. O motor deriva a data e os indicadores de leitura na abertura. Os metadados do envelope são fornecidos pelo chamador.
 
 Para testar um round-trip, use `createSaveEnvelope(await session.exportState(), metadata)`. Serialize o envelope aceito com `JSON.stringify`, interprete o texto com `JSON.parse` e passe o valor a `restoreLocalEngineFromSave`. Um resultado aceito fornece a porta para abrir outra sessão com `createGameSession`. Em caso de falha, o retorno indica código, caminho e mensagem.
 
@@ -225,13 +225,41 @@ Use a mesma origem local para acessar os saves. Recomendamos `http://localhost:5
 
 `createIndexedDbSaveRepository()` disponibiliza `list`, `get`, `put` e `delete`. A interface confirma a gravação após a transação inteira. Se os metadados do slot mudarem após a listagem, a sobrescrita pede uma nova consulta. Sincronização, migrações, backup externo, autosave e importação ou exportação de arquivos pela interface ficam fora do escopo atual.
 
-A fixture `tests/ui/saveRepository.browser.html?run=verificacao-local` cria somente bancos isolados com o prefixo `simulador-de-nacoes-test-p1304-`. Ela cobre gravação, listagem, restauração, atualização, exclusão, incompatibilidade e reversão após abort. Com o mesmo identificador `run` e a mesma origem, a fase `phase=prepare` grava um save de teste, `phase=verify` confere a persistência após recarga ou reinício e `phase=cleanup` remove esse banco isolado. O [contrato de armazenamento](ARCHITECTURE.md#122-repositório-indexeddb-em-p13-04) descreve os retornos e a política de conexões.
+A fixture `tests/ui/saveRepository.browser.html?run=verificacao-local` cria somente bancos isolados com o prefixo `simulador-de-nacoes-test-p1304-`. Ela cobre gravação, listagem, restauração, atualização, exclusão, incompatibilidade e reversão após abort. Com o mesmo identificador `run` e a mesma origem, a fase `phase=prepare` grava o save de referência e os slots antes e depois do primeiro fechamento. A fase `phase=verify` confere a persistência e a retomada após recarga ou reinício e `phase=cleanup` remove esse banco isolado. O [contrato de armazenamento](ARCHITECTURE.md#122-repositório-indexeddb-em-p13-04) descreve os retornos e a política de conexões.
 
 Para repetir a auditoria da P1.3-06 no navegador, acesse `http://localhost:5173/tests/ui/saveRepository.browser.html?run=auditoria-local&phase=audit`. A fase usa e remove um banco próprio. Ela compara quatro seeds ao longo de dez anos, com três gravações e restaurações intermediárias por seed. Também verifica o dia terminal, transações abortadas e a preservação de registros alterados, inválidos ou incompatíveis.
 
 Para repetir o roteiro pela interface, use um perfil de teste e mantenha a URL. Crie a seed `0`, explore o mapa e escolha Arraélia. Rode o relógio em 10×, abra **Salvar partida** e confirme a pausa antes de criar o slot. Feche o navegador, reabra no mesmo perfil, carregue o slot e confira data, nação, relógio pausado em 1× e mapa enquadrado no modo político. Avance, confirme a sobrescrita e carregue novamente. Crie e exclua um segundo slot para conferir a preservação do primeiro. A troca de perfil ou origem dá acesso a outro armazenamento. Dados locais podem ser removidos pelo navegador ou pelo usuário.
 
-A consolidação passou com 529 testes automatizados, dez hashes geográficos originais, 46 verificações de mapa no Firefox e 25 verificações nativas de IndexedDB no Firefox e no WebKitGTK. O ensaio de quatro seeds confirmou a continuidade após três gravações e restaurações por seed. [Verificações de encerramento](ARCHITECTURE.md#142-verificações-de-encerramento)
+A consolidação da P1 passou com 529 testes automatizados, dez hashes geográficos originais, 46 verificações de mapa no Firefox e 25 verificações nativas de IndexedDB no Firefox e no WebKitGTK. O ensaio de quatro seeds confirmou a continuidade após três gravações e restaurações por seed. [Verificações de encerramento](ARCHITECTURE.md#142-verificações-de-encerramento)
+
+### Economia, população e serviços
+
+Cada país começa com um estado nacional ligado ao próprio território. O motor guarda PIB real anual, população, saldos públicos, políticas iniciais, indicadores sociais, tecnologias e percepção pública. Deriva PIB per capita, dívida/PIB, produtividade, cobertura alimentar, materiais potenciais e qualidade de vida. No último dia de cada mês, o motor registra os fluxos físicos, arrecada impostos, paga juros e financia a operação. O caixa e a dívida mudam com os pagamentos, emissões e amortizações. A P2-04 evolui PIB real, emprego, inflação, população, saúde, educação, igualdade e percepção pública. Infraestrutura e tecnologia permanecem nos níveis iniciais. A qualidade de vida usa a cobertura alimentar realizada. O snapshot também projeta o abastecimento com a população atual. A moeda fictícia se chama provisoriamente **Lúmen** (LM) e os saldos são inteiros em milhares de unidades. As novas partidas começam com orçamento experimental de 22% do PIB e densidade de 0,25–0,50 milhão por hexágono antes do limite alimentar. O perfil de 24% continua disponível e o financiamento dos serviços mantém essa referência. As projeções em milésimos incluem produção, demanda, atendimento, déficit e excedente alimentar. O material é capacidade potencial. Veja [parâmetros e resultados](BALANCING.md#172-p2-02--densidade-e-recursos-em-300-mundos-inéditos).
+
+Pela API headless, uma sessão com nação escolhida pode alterar tributos, orçamento, juros de política e orientação econômica. Uma decisão aceita muda a política vigente e a revisão. O calendário aplica os efeitos na próxima abertura mensal. A orientação pode levar vários fechamentos para se aproximar do alvo.
+
+```ts
+await session.dispatch({
+  type: 'economic-action',
+  actionId: 'tax.set',
+  payload: { taxRate: 0.30 },
+})
+```
+
+O painel consulta a disponibilidade das ações pelo mesmo catálogo que valida os comandos. O cooldown conta meses fechados e é preservado no save. [Catálogo](BALANCING.md#74-ações-econômicas-iniciais) · [Estratégias e recuperação](BALANCING.md#175-p2-05--decisões-econômicas-por-dez-anos)
+
+Depois da escolha da nação, os governantes estrangeiros podem ajustar tributos, orçamento, juros ou orientação, ou manter as políticas. Cada opção válida recebe uma pontuação conforme as necessidades do país, o perfil do governante e seu objetivo atual. As decisões passam a valer no próximo fechamento. [Regras e ensaios](BALANCING.md#176-p2-06--mundos-estáticos-e-autônomos)
+
+O painel tem quatro áreas. **Visão geral** reúne indicadores e o perfil do governante estrangeiro. **Economia** mostra o último fechamento e as projeções de abastecimento. **Políticas** exibe os valores em vigor e os prazos em fechamentos. Na sua nação, escolha uma ação, revise a proposta e confirme. **Histórico** conserva até 60 decisões aceitas por país e separa a última avaliação autônoma, inclusive quando o governante manteve as políticas.
+
+Novas partidas usam schema 8, regras 8 e balanceamento 5. O formato do envelope e a versão estrutural do IndexedDB continuam em 1. Saves de versões incompatíveis, inclusive os de schema 8 com regras 7, permanecem nos slots e recebem um aviso. A P2 não faz migrações automáticas. O último fechamento é recuperado com a partida. Ao retomar, o motor fecha apenas os meses novos alcançados pelo calendário. Veja [verificações de navegador e restauração](ARCHITECTURE.md#149-verificações-da-p2-07) e [resultados econômicos e sociais](BALANCING.md#174-p2-04--evolução-no-motor-typescript-real).
+
+### Limites e verificações da P2
+
+A disponibilidade estrutural de alimentos fica para a M2. A vantagem de estímulo permanente com juros baixos e a sustentabilidade fiscal de longo prazo seguem em acompanhamento. O motor roda na thread principal, conforme os tempos medidos de fechamento e de avanço a 10×.
+
+A calibração final passou com 719 testes, dez hashes geográficos originais, 46 verificações de mapa e 25 verificações nativas de IndexedDB no Firefox. [Aceitação da P2](ROADMAP.md#aceitação-p2) · [Verificações e medições](ARCHITECTURE.md#1411-verificações-da-calibração-final-da-p2-08)
 
 ## Roadmap
 
@@ -241,8 +269,8 @@ A consolidação passou com 529 testes automatizados, dez hashes geográficos or
 | P1.1 | Geração procedural e testes de invariantes | Concluído |
 | P1.2 | Mapa interativo e seleção do país | Concluído e aprovado |
 | P1.3 | Calendário, relógio e persistência | Concluída e aprovada. Encerra a fundação P1 |
-| P2 | Economia, população e mundo autônomo | Próximo marco. Não iniciado |
-| P3 | Primeiro ciclo eleitoral e governamental jogável | Pendente |
+| P2 | Economia, população e mundo autônomo | Concluída e aprovada pelo proprietário |
+| P3 | Primeiro ciclo eleitoral e governamental jogável | Próxima etapa, ainda não iniciada |
 | M1 | Parlamento, regimes, coalizões, ministérios e oposição | Pendente |
 | M2 | Comércio, infraestrutura, tecnologia e defesa | Pendente |
 | M3 | Eventos, legado, refinamento e validação do MVP | Pendente |
@@ -283,3 +311,13 @@ Os valores de balanceamento são hipóteses de design, não resultados garantido
 ## Licença
 
 Projeto de uso pessoal. A licença de distribuição ainda não foi definida. A publicação do repositório não constitui, por si só, autorização de reutilização ou redistribuição; uma licença deverá ser escolhida explicitamente caso o projeto venha a ser distribuído.
+
+
+## Ensaios reproduzíveis da P2-08
+
+```bash
+npm run sim -- --seeds 100:119 --years 10 --strategy static,ai --budget 22,24 --profile previousP2,baseline --out /tmp/p2-smoke.json
+node scripts/p2-summary.mjs /tmp/p2-smoke.json > /tmp/p2-resumo.json
+```
+
+Os experimentos usam o motor TypeScript no Node, com as versões efetivas e a impressão digital da fonte registradas no JSON. Use `--csv` para exportar os pontos por país e horizonte. A IA considera aumentar juros acima de 5,5% de inflação e reduzir abaixo de 4,5%, respeitando o gatilho de desemprego. O peso do estímulo no crescimento é 1,44 para os dois tipos de governante. `previousP2` reproduz os parâmetros anteriores durante o ensaio e `baseline` usa os vigentes. [Metodologia e resultados](BALANCING.md#179-p2-08--calibração-integrada)

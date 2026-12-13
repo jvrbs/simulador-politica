@@ -2,7 +2,7 @@
 
 > Versão: 0.1.0 · 08/12/2026  
 > Referência de design: `GDD.md` v0.1.0, especialmente §§ 2, 8, 12, 14–18.  
-> Status. A fundação P1 está concluída, com P1.0 a P1.3 aprovadas pelo proprietário. A interface permite gerar partidas, explorar o mapa, escolher definitivamente uma nação, controlar o calendário e gerenciar slots locais no IndexedDB. A P2 é o próximo marco e ainda não foi iniciada.
+> Status. O proprietário aprovou a fundação P1 e o encerramento da P2. O motor TypeScript executa recursos, finanças, economia, demografia e decisões autônomas em fechamentos mensais determinísticos. A sessão serializa comandos e publica snapshots para o mapa Canvas 2D e o painel React. O IndexedDB guarda as partidas. A P3 é a próxima etapa e ainda não foi iniciada.
 >
 > Decisão do proprietário: React, interface dividida em componentes e motor TypeScript sem API de rede.
 
@@ -156,9 +156,10 @@ Dados serializáveis, sem métodos de classe no estado salvo, referências circu
 
 | Entidade | Dados autoritativos mínimos | Marco |
 | --- | --- | --- |
-| GameState | versão do schema, seed, configuração efetiva, RNG, dia lógico, revisão, mundo e país escolhido | P1.2–P1.3 |
+| GameState | versão do schema, seed, configuração efetiva, RNG, dia lógico, revisão, mundo, país escolhido, estados nacionais e último fechamento | P1.2–P2 |
 | WorldMap/HexTile | dimensões, q/r, tipo, countryId, provinceId | P1 |
-| Country | id, nome, cor, capital; depois população, economia e instituições | P1+ |
+| Country | id, nome, cor e capital | P1 |
+| CountryNationalState | economia, finanças públicas, demografia, indicadores sociais, desenvolvimento e percepção pública por CountryId | P2 |
 | Province | id, nome, countryId; associação derivada dos tiles | P1 |
 | Player | actorId, countryId, partyId, quando essas entidades existirem | P3; seleção em P1 |
 | PoliticalActor | id, país, partido; perfil e objetivos apenas para NPCs | P2/P3 |
@@ -181,10 +182,11 @@ O contrato em `src/engine/model/game.ts` reutiliza `WorldState` de `model/world.
 interface GameConfig {
   terrain: TerrainConfig
   provinceSize: ProvinceSize
+  balance: BalanceConfig
 }
 
 interface GameState {
-  schemaVersion: 2
+  schemaVersion: 8
   seed: string
   config: GameConfig
   rngState: RandomState
@@ -192,18 +194,22 @@ interface GameState {
   revision: number
   selectedPlayerCountryId: CountryId | null
   world: WorldState
+  countryNationalStates: AllCountryNationalStates
+  governors: Governors
+  decisionJournal: DecisionJournal
+  lastMonthlyClosing: MonthlyClosing | null
 }
 ```
 
-A partida nova começa em `day: 0` (01/01/2030), com revisão `0` e `selectedPlayerCountryId: null`. O schema passou de 1 para 2 com a inclusão de `day`, a fonte de verdade temporal da partida. A data legível é derivada no snapshot. A P1.3-03 restaura o schema 2 e preserva os valores da partida exportada.
+A partida nova começa em `day: 0` (01/01/2030), com revisão `0` e `selectedPlayerCountryId: null`. O schema 2 da P1 acrescentou `day`, a fonte de verdade temporal. O schema 3 acrescentou a configuração de balanceamento e o dicionário nacional. O schema 4 incluiu o último fechamento mensal, que também serve de cursor. O schema 5 incluiu a qualidade de vida inicial e a evolução registrada no último fechamento. O schema 6 incluiu orientação econômica, cooldowns e contexto da orientação na última abertura mensal. O schema 7 acrescentou o elenco de governantes, suas prioridades, cursores e PRNGs. O schema 8 acrescenta o histórico econômico limitado e a última avaliação por governante. Cada chave do dicionário corresponde a um país existente na geografia. A data legível e os indicadores derivados são calculados para o snapshot.
 
-A seed é a original, inclusive quando o gerador usa outro lote de terreno. `config` registra as dimensões, os parâmetros de terreno e os limites provinciais efetivamente usados, a partir dos metadados próprios da geração bem-sucedida. Os padrões de mundo, terreno e províncias são congelados em runtime, incluindo `water` e `landTargets`. O estado do PRNG mantém os campos `algorithm`, `version` e `state` existentes.
+A seed é a original, inclusive quando o gerador usa outro lote de terreno. `config.balance` registra os parâmetros nacionais efetivos. `balanceVersion: 4` identifica o contrato com os parâmetros fiscais e de evolução, incluindo os coeficientes de orientação. `initializationVersion: 2` identifica a checagem do limite populacional com demanda e produção quantizadas. A versão do domínio aleatório permanece 1. `config` registra as dimensões, os parâmetros de terreno e os limites provinciais efetivamente usados, a partir dos metadados próprios da geração bem-sucedida. Os padrões de mundo, terreno e províncias são congelados em runtime, incluindo `water` e `landTargets`. O estado do PRNG mantém os campos `algorithm`, `version` e `state` existentes.
 
-Antes da escolha da nação, dia e revisão são zero. Depois da escolha, o ID deve existir no mundo e a revisão fica entre `1 + ceil(day / 31)` e `1 + day`, inclusive. A primeira revisão corresponde à escolha. As demais correspondem a lotes de 1 a 31 dias. Esses limites decorrem do catálogo atual de comandos e devem ser revistos quando novas transições aceitas passarem a incrementar a revisão.
+Antes da escolha da nação, dia e revisão são zero. Depois da escolha, o ID deve existir no mundo. A revisão, descontadas a escolha e a contagem de ações do jogador, representa os avanços de calendário e deve estar entre `ceil(day / 31)` e `day`, inclusive. Cada contagem por ação deve ser compatível com a data da última aceitação e o intervalo mínimo. Na P2-06, a contagem da própria nação representa comandos públicos. As contagens estrangeiras representam decisões internas e são limitadas a uma aceitação por oportunidade mensal.
 
 ### 5.3 Unidades e precisão
 
-Definir convenções antes de P2: dinheiro em uma unidade monetária comum e escala documentada; população em pessoas; taxas explicitamente anuais ou mensais; índices de 0 a 100; ideologia de -100 a +100; recursos em unidades abstratas; tempo em dias inteiros. Não misturar percentual com fração. Valores inteiros para contagem, cadeiras, energia quando apropriado. Dinheiro e recursos devem ter política explícita de arredondamento e limites de precisão; se usar `number`, testar `Number.isFinite` e limites seguros. Para valores contábeis, preferir unidades inteiras em escala fixa desde que o horizonte simulado caiba em `Number.MAX_SAFE_INTEGER`. Nenhuma fórmula definitiva é estabelecida aqui.
+O motor persiste dinheiro em milhares de unidades monetárias como inteiros seguros. A moeda universal fictícia tem o nome provisório Lúmen (LM). O PIB é real anual, com teto de 10¹² unidades internas. A população é armazenada em pessoas, de 1 a 10⁹, e o PIB per capita é derivado em LM por pessoa. Tributos e orçamento usam frações. Crescimento, inflação, desemprego e juros usam pontos percentuais. Índices sociais e tecnológicos vão de 0 a 100. A representação dos recursos físicos quando materializados usa milésimos inteiros. A P2-02 arredonda os fluxos de alimentos e o potencial material para milésimos inteiros em uma projeção de referência. A escala monetária, conversões e domínios ficam em `nationalUnits.ts` e `balance.ts`. Veja [BALANCING.md](BALANCING.md#3-convenções-e-funções-compartilhadas).
 
 ## 6. Motor e comandos
 
@@ -217,13 +223,15 @@ O motor encapsula uma única instância de estado. A interface e a IA não receb
 type GameCommand =
   | { readonly type: 'choose-country'; readonly countryId: CountryId }
   | { readonly type: 'advance-days'; readonly days: number }
+  | EconomicActionCommand
 type GameCreationResult =
   | { readonly ok: true; readonly engine: GameEngine }
   | Extract<GeographicWorldResult, { ok: false }>
+  | { readonly ok: false; readonly stage: 'national'; readonly seed: string; readonly failure: NationalCreationFailure }
 
 type CommandResult =
   | { readonly ok: true; readonly revision: number; readonly events: readonly []; readonly daysAdvanced?: number }
-  | { readonly ok: false; readonly code: CommandErrorCode; readonly message: string; readonly revision: number }
+  | { readonly ok: false; readonly code: CommandErrorCode; readonly message: string; readonly revision: number; readonly remainingMonths?: number }
 
 // Forma pública de GameEngine, inferida a partir da implementação.
 interface GameEngine {
@@ -237,11 +245,11 @@ declare function createGame(seed: string, config?: Partial<GameConfig>): GameCre
 declare function restoreGame(input: unknown): GameRestoreResult
 ```
 
-**Inicialização.** `createGame` usa `generateGeographicWorld`, que inclui a validação final do mundo. Falhas esperadas retornam o próprio resultado do gerador, com `ok: false`, `stage` e `failure`. As etapas são `territorial`, `provincial`, `identities` e `validation`. Seus detalhes preservam os lotes, as causas ou os erros de validação disponíveis. A instância só é publicada depois de concluir a geração, a derivação dos indicadores e a montagem do estado e do snapshot. Exceções inesperadas propagam ao chamador.
+**Inicialização.** `createGame` usa `generateGeographicWorld`, que inclui a validação final do mundo. Falhas esperadas retornam o próprio resultado do gerador, com `ok: false`, `stage` e `failure`. As etapas são `territorial`, `provincial`, `identities` e `validation`. Seus detalhes preservam os lotes, as causas ou os erros de validação disponíveis. Depois da geografia, o motor valida a configuração nacional, reutiliza as estatísticas territoriais para inicializar cada país e deriva os indicadores. A etapa `national` retorna caminho de configuração ou ID do país quando há falha esperada. A criação publica o primeiro snapshot, de revisão zero, após montar todo o estado. Exceções inesperadas propagam ao chamador.
 
-**Restauração.** `restoreGame(input)` chama `validateGameState`, em `src/engine/core/gameStateValidation.ts`. A validação constrói uma cópia independente do estado. O leitor da geografia compartilha as verificações de `validateWorld`, usa a configuração efetiva do save e entrega a cópia geográfica e os indicadores que calculou. Avisos geográficos válidos seguem no resultado. O motor usa a mesma construção de snapshots da partida nova, congela a geografia e os indicadores que possui e deriva a data do dia salvo. A restauração preserva dia e revisão, dispensa a geração procedural e mantém a independência entre instâncias.
+**Restauração.** `restoreGame(input)` chama `validateGameState`, em `src/engine/core/gameStateValidation.ts`. A validação constrói uma cópia independente do estado. O leitor da geografia compartilha as verificações de `validateWorld`, usa a configuração efetiva do save e entrega a cópia geográfica e os indicadores que calculou. Avisos geográficos válidos seguem no resultado. A validação compara os IDs dos estados nacionais e do último fechamento com os da geografia. Confere ano e mês pelo calendário. Confere o esforço fiscal pelo PIB de abertura e os fluxos de alimentos pela população de abertura. Concilia os saldos finais com o estado nacional e verifica a qualidade de vida com as variáveis finais e a cobertura realizada. A validação preserva as condições registradas e a referência inicial sem executar a evolução econômica, social ou demográfica. O motor abre esse estado validado e suas projeções, preservando os indicadores nacionais salvos independentemente da seed. População mínima de um milhão e cobertura mínima de 85% valem na geração, enquanto os estados salvos usam os domínios permanentes. O motor reconstrói os derivados e a data do dia salvo e mantém a independência entre instâncias.
 
-**PRNG.** A expressão `createRandom(JSON.stringify(['simulation', 1, seed])).getState()` inicializa o estado da futura simulação sem avançá-lo. A tupla separa o domínio da simulação, a versão dessa derivação e a seed literal, inclusive quando ela contém delimitadores. A derivação mantém a possibilidade de colisões do hash de 32 bits do PRNG. A geração geográfica continua usando suas próprias sequências.
+**PRNG.** A expressão `createRandom(JSON.stringify(['simulation', 1, seed])).getState()` inicializa o estado da futura simulação sem avançá-lo. A tupla separa o domínio da simulação, a versão dessa derivação e a seed literal, inclusive quando ela contém delimitadores. A derivação mantém a possibilidade de colisões do hash de 32 bits do PRNG. A geração geográfica continua usando suas próprias sequências. A inicialização de cada país usa `JSON.stringify(['national-initialization', 1, seed, countryId])`. A versão nesse namespace controla os sorteios independentemente da versão do algoritmo de inicialização econômica. Essa sequência se encerra após montar os dados iniciais, e seu último contador fica fora do save. A sequência da simulação preserva o namespace e o contador original da P1.
 
 Na restauração, `restoreRandom(rngState).getState()` valida o algoritmo, a versão e o contador sem sorteios. O contador pode corresponder a uma sequência já iniciada e tem precedência sobre a posição inicial derivada da seed.
 
@@ -263,13 +271,17 @@ Para `advance-days`, `days` deve ser um número inteiro seguro de 1 a 31. O moto
 
 **Atomicidade e revisão.** Após validar todo o comando, o motor prepara o novo estado e seu snapshot e troca o par em uma única atribuição síncrona. Cada comando aceito incrementa a revisão uma vez, inclusive um lote de 31 dias. Um avanço aceito retorna a quantidade efetiva em `daysAdvanced`, igual à solicitada nesta entrega. `events` é uma tupla vazia. Toda rejeição retorna código, mensagem e revisão atual, preservando o estado, o PRNG e a identidade do snapshot. Leituras, exportações, escolhas e avanços dispensam sorteios.
 
-**Snapshots e exportação.** `GameSnapshot` expõe seed, `day`, `date`, revisão, país escolhido, `world` e `countryTerritorialStats`, com tipagem de leitura em todos os níveis. A data é derivada de `day` e congelada ao montar a projeção. A geografia e os indicadores agregados são congelados em profundidade na criação e reutilizados por referência a cada publicação. Snapshots anteriores conservam suas datas e revisões originais. `getSnapshot()` retorna a mesma referência até a próxima publicação. `exportState()` copia os campos autoritativos, inclusive `day`, configurações, PRNG, hexágonos, países e províncias. A cópia é serializável em JSON e pode ser alterada independentemente da partida. A data e os indicadores derivados ficam na projeção de leitura.
+**Snapshots e exportação.** `GameSnapshot` oferece seed, `day`, `date`, revisão, país escolhido, `world`, `countryTerritorialStats`, `countryNationalStates`, `countryNationalIndicators`, `governors`, `decisionJournal` e `lastMonthlyClosing`, com leitura em todos os níveis. A geografia mantém a mesma referência. Os estados nacionais mudam no fechamento e em decisões sobre a própria nação. Dias sem fechamento reutilizam o dicionário nacional. Uma decisão preserva os dados e identidades dos outros países. A projeção do último fechamento é reutilizada entre meses. A data é derivada de `day` a cada publicação. `getSnapshot()` retorna a mesma referência até a próxima publicação. `exportState()` faz uma cópia dos campos autoritativos, incluindo a configuração e os estados nacionais. A data, as estatísticas territoriais e os indicadores nacionais derivados são reconstruídos na abertura.
 
-**Limites atuais.** A geração síncrona segue o orçamento de tentativas do gerador geográfico. A exportação e a restauração percorrem o mundo para criar cópias próprias em memória. A aplicação usa essas operações para gravar e carregar os envelopes pelo IndexedDB. Cada avanço aceito altera o dia e a revisão. Fechamento mensal e execução de sistemas entram a partir de P2.
+**Limites atuais.** A criação inicializa a economia na revisão zero. Cada escolha muda o país ativo e a revisão. Um avanço atualiza o dia e a revisão e aplica os fechamentos alcançados. O último fechamento guarda os dados históricos de abertura, fluxos físicos, lançamentos fiscais e qualidade de vida realizada. Saldo, valores não pagos, índices de financiamento e saldos resultantes são derivados do registro para leitura. O encerramento econômico, demográfico, social e de percepção no snapshot referencia os grupos atuais, que são os resultados do último fechamento nesta etapa. Infraestrutura e tecnologia conservam suas referências.
 
-### 6.2 Catálogo de ações planejado
+### 6.2 Catálogo de ações econômicas
 
-Para ações de negócio (distintas do controle técnico do relógio), adotar definições com ID estável, alvo permitido, payload tipado, custo, requisitos, efeitos, cooldown e metadados para IA/relatório quando relevantes. A interface pode consultar disponibilidade e motivo de bloqueio, mas a validação final é sempre do motor. O ator do jogador é derivado da sessão/estado e não escolhido arbitrariamente no payload enviado pela UI. NPCs recebem contexto interno autorizado, usando os mesmos handlers.
+`EconomicActionCommand` é uma união discriminada por `actionId`. A forma pública é `{ type: 'economic-action', actionId, payload }`. O motor rejeita campos inesperados na raiz e no payload, inclusive um país ou ator enviado pelo chamador. A validação resolve a autoridade provisória do jogador pela nação selecionada e usa o catálogo de efeitos puros em `systems/economicActions.ts`. A função interna que prepara o efeito de um país recebe o país depois dessa resolução. Na P2-06, a fonte interna de autoridade é a associação válida do governante ao país no elenco autoritativo. O despacho público continua resolvendo a autoridade pela nação escolhida.
+
+`getEconomicActionAvailability(snapshot, command)` devolve `ok: true` ou um código com mensagem. Entre os diagnósticos estão ação desconhecida, payload inválido, domínio, incremento ou delta inválido, falta de autoridade, país ausente, cooldown e decisão sem mudança. No cooldown, `remainingMonths` indica quantos fechamentos faltam. O motor revalida o comando contra o estado atual ao executá-lo na fila da `GameSession`, inclusive se outro comando alterou a disponibilidade desde a consulta.
+
+Cada aceitação grava o número de fechamentos já concluídos e a contagem de aceitações do ID no país. A contagem mensal deriva do calendário e inclui o mês no próprio último dia. Um comando econômico preserva o dia, as referências geográficas, o contador do PRNG e o último fechamento. A restauração valida os marcadores e a intensidade vigente usando o contexto salvo da última abertura. Somente novos avanços processam meses. [Regras e payloads](BALANCING.md#74-ações-econômicas-iniciais)
 
 Fluxo: resolver ator e alvo → validar fase/cargo/autoridade → validar recursos e regras → preparar efeitos → aplicar atomicamente → registrar evento/revisão → publicar snapshot. Falha esperada retorna código, sem efeitos colaterais. Exceção inesperada deve interromper a sessão ou descartar transição não concluída, nunca continuar silenciosamente com estado parcial. Não é preciso construir um framework de transações: calcular e validar mudanças antes de aplicá-las, usando cópia/rollback se uma ação multi-entidade exigir.
 
@@ -288,6 +300,16 @@ sequenceDiagram
     U-->>J: Mostra consequência
 ```
 
+### 6.3 Painel nacional e decisões na P2-07
+
+`GameShell` recebe o snapshot por `useSyncExternalStore`. Ele fornece a `WorldScreen` o callback econômico protegido pela sessão e por um marcador síncrono de requisição. `WorldScreen` controla qual país está sendo inspecionado. `CountryPanel` distribui o snapshot entre Visão geral, Economia, Políticas e Histórico. O terreno e a projeção do mapa mantêm as mesmas referências durante mudanças econômicas. A montagem do Canvas e a invalidação do desenho continuam vinculadas à geografia, às interações visuais e ao tamanho do viewport.
+
+`NationalPolicies` mantém o texto dos campos, a confirmação e o feedback como estado local. A disponibilidade da proposta vem de `getEconomicActionAvailability`, e os prazos vêm de `getEconomicActionCooldowns`. O motor revalida contra o estado atual ao processar o comando pela `GameSession`. O formulário e a tela bloqueiam submissões duplicadas imediatamente com referências. Os marcadores da sessão e da montagem do formulário descartam respostas antigas. O callback também respeita o modal de salvamento e a navegação. A política vigente é atualizada quando a sessão publica o snapshot confirmado. A confirmação funciona em pausa.
+
+`NationalFigures` exibe resultados do período realizado e uma seção distinta de projeções. `nationalFormat.ts` centraliza as unidades e o formato pt-BR. `NationalHistory` apresenta as decisões da mais recente à mais antiga e a última avaliação do governante. O snapshot de cada comando preserva o histórico antigo e compartilha as listas que permaneceram iguais.
+
+`GameState.decisionJournal` guarda até 60 decisões efetivadas por país e uma avaliação por governante, incluindo manter ou uma eventual rejeição final. A decisão aceita é gravada junto com a alteração econômica. O ID `decision:<CountryId>:<ordinal>` usa a soma dos comandos aceitos naquele país, já registrada nos contadores por ação. A data é o dia lógico do despacho ou do encerramento para NPCs. O ordinal desempata ações da mesma data e continua após os descartes. O registro guarda origem, valores anterior e novo e os fatores da decisão quando o autor é NPC. A última avaliação guarda escolha, resultado, prioridade, data, utilidade e contagens de candidatos, sem persistir os diagnósticos completos do mês. A restauração valida os IDs, a cadeia retida, o vínculo com os contadores e o estado vigente, e o alinhamento da última avaliação ao cursor mensal.
+
 ## 7. Relógio, ticks e modos de jogo
 
 P1.3-01 introduz o calendário mundial e P1.3-02 conecta o relógio da aplicação. A execução mensal e os modos políticos entram nos marcos seguintes.
@@ -303,9 +325,13 @@ P1.3-01 introduz o calendário mundial e P1.3-02 conecta o relógio da aplicaç�
 
 A conversão usa contagem aritmética de dias dos anos completos. `dateToDay` soma os meses anteriores do mesmo ano e subtrai o ordinal da origem. `dayToDate` encontra o ano por busca binária e examina os meses desse ano. Uma mesma seed, versão, configuração e sequência de comandos reproduz o estado. Reagrupar os mesmos dias em lotes aceitos preserva a data, a geografia e o RNG nesta etapa. A revisão acompanha a quantidade de comandos.
 
-### 7.2 Ordem mensal proposta (revisar com BALANCING)
+### 7.2 Fechamento mensal e ordem de execução
 
-Em P2, cada dia alcançado executará as regras previstas para a data. O fechamento ocorre no último dia do mês, após os vencimentos diários, conforme BALANCING §5. Nessa data, executar fases fixas com ordem estável de IDs.
+O motor processa cada mês cujo último dia esteja no intervalo `(diaAnterior, diaDestino]`. Assim, janeiro fecha no dia lógico 30 e o dia 31 avança para fevereiro com o mesmo registro. Um lote pode cruzar dois fechamentos. Para cada mês, o motor projeta recursos e liquida as finanças de todos os países sobre a mesma abertura S0, em ordem de `CountryId`. A P2-04 usa os pagamentos, a cobertura e a abertura para calcular primeiro PIB, crescimento, inflação e desemprego. Depois calcula os serviços sociais e a população. A qualidade de vida usa a cobertura realizada e os valores de encerramento. Aprovação e estabilidade usam essa qualidade, a qualidade anterior e o financiamento. O mês seguinte recebe o estado concluído e a qualidade registrada. As decisões vigentes entram na nova abertura. O fechamento fiscal calcula primeiro o gasto efetivo, depois a economia usa a nova intensidade de orientação suavizada e ponderada pelo financiamento da economia. Com todos os indicadores do mês concluídos, o motor planeja as decisões autônomas a partir do mesmo encerramento. Executa em ordem de `CountryId`, deslocada em `(mês econômico − 1) % número de países`, pulando a nação do jogador. As alterações entram na abertura seguinte. O comando publica uma única revisão quando o lote inteiro termina. Falhas inesperadas preservam o estado anterior e chegam à `GameSession` pelo caminho de falha existente.
+
+O par `year/month` em `lastMonthlyClosing` identifica o último ciclo aplicado. Antes de janeiro fechar, o valor é `null`. A restauração verifica o cursor com a data, valida a contabilidade e recompõe as projeções do snapshot. Ao retomar, o intervalo exclusivo à esquerda evita reaplicar meses. O relógio continua apenas pedindo dias.
+
+A sequência prevista para a evolução futura segue BALANCING §5.
 
 1. Aplicar vencimentos e entregas comerciais do dia (M2; cada ciclo uma vez), revalidando recursos/contabilidade; outros eventos programados definidos como pré-fechamento.
 2. Capturar dados de referência do período e calcular produção, consumo e demanda não atendida para todos os países.
@@ -314,7 +340,7 @@ Em P2, cada dia alcançado executará as regras previstas para a data. O fechame
 5. Executar decisões estratégicas da IA na ordem definida. Revalidar cada ação no estado atual. Mudanças de políticas/orçamento produzem efeitos recorrentes a partir do próximo ciclo, salvo efeito imediato previsto.
 6. Registrar eventos, concluir o tick e verificar barreiras críticas, inclusive início de eleição. Publicar snapshot consistente.
 
-Dias não mensais só executam o necessário. Revisões trimestrais/semestrais são condições no calendário. Não reexecutar fechamento após carregar uma partida; persistir cursor/identificadores dos ciclos processados. A ordem acima é uma decisão técnica proposta, não regra econômica testada. Ações imediatas, vencimentos e eventos devem documentar em qual fase são processados. Eleições do jogador são iniciadas em fronteiras entre ticks completos, nunca no meio de um fechamento mensal. Se uma pausa crítica coincidir com a eleição, conservar decisão pendente e tratar ordem de apresentação explicitamente; nenhuma simulação mundial ocorre até o encerramento da campanha.
+Dias não mensais só executam o necessário. Revisões trimestrais/semestrais são condições no calendário. Não reexecutar fechamento após carregar uma partida; persistir cursor/identificadores dos ciclos processados. Na entrega atual, a execução compreende fluxos físicos, liquidação fiscal, evolução dos países, registro e decisões autônomas para o próximo mês. Ações imediatas, vencimentos e eventos devem documentar em qual fase são processados. Eleições do jogador são iniciadas em fronteiras entre ticks completos, nunca no meio de um fechamento mensal. Se uma pausa crítica coincidir com a eleição, conservar decisão pendente e tratar ordem de apresentação explicitamente; nenhuma simulação mundial ocorre até o encerramento da campanha.
 
 ### 7.3 Máquina de estados da partida (P3)
 
@@ -461,9 +487,23 @@ O motor mantém módulos de regras por assunto, sem autonomia de thread por paí
 | Desenvolvimento | Orçamento, materiais, educação e níveis existentes | Infraestrutura, pesquisa e defesa abstrata |
 | Legado | Indicadores inicial/final e decisões atribuíveis | Relatório de mandato e síntese ideológica |
 
-Utility AI: começar com poucas ações econômicas válidas em P2, ampliar por marco. Separar `enumerateCandidates`, `scoreAction`, `chooseAction` e execução compartilhada com o jogador. A avaliação recebe necessidade, perfil, objetivos, recursos e contexto; não modifica o estado. Seleção ponderada usa RNG do motor. Incluir não agir, evitar repetição e limitar decisões. O log de depuração pode informar ator, ação, fatores de utilidade, rejeição e efeito. Logs detalhados devem ser opcionais e limitados em tamanho; não inundar o histórico do jogo. A IA estrangeira usa o mesmo motor eleitoral em lote, sem mudar a fase do jogador.
+Utility AI na P2-06 usa `ai/governors.ts` para gerar e validar perfis, `ai/utility.ts` para avaliar e escolher e `ai/turns.ts` para preparar e revalidar decisões. O item escolhido combina necessidade, benefício, ideologia, objetivo e risco. Cada país tem dois namespaces no PRNG, `governor-profile` e `governor-decisions`, ambos versão 1 com seed original e ID nacional. A escolha pública remove o candidato a governante da nação escolhida. A avaliação recebe somente dados de encerramento, sem mutação ou sorteio. Cada turno concluído grava o cursor mensal, a prioridade e o PRNG do governante. Registros de diagnóstico vivem no lote interno. O ensaio com oito autônomos chama esse lote com o elenco completo, fora de `GameEngine.dispatch`.
+
+Para futuras ações, começar com poucas opções válidas e ampliar por marco. Separar `enumerateCandidates`, `scoreAction`, `chooseAction` e execução compartilhada com o jogador. A avaliação recebe necessidade, perfil, objetivos, recursos e contexto; não modifica o estado. Seleção ponderada usa RNG do motor. Incluir não agir, evitar repetição e limitar decisões. O log de depuração pode informar ator, ação, fatores de utilidade, rejeição e efeito. Logs detalhados devem ser opcionais e limitados em tamanho; não inundar o histórico do jogo. A IA estrangeira usa o mesmo motor eleitoral em lote, sem mudar a fase do jogador.
 
 Eventos são fatos estruturados, não textos como fonte de verdade: `id`, `type`, `day`, `countryId`, `actorId` quando aplicável, `payload`, `severity`. Notícias e relatórios apresentam projeções desses fatos; eventos que exigem escolha mantêm estado pendente até resolução. Evitar event sourcing completo: o save guarda estado atual e histórico relevante, não precisa reconstruir todo o mundo por replay. Usar referências e marcadores persistidos para evitar aplicar duas vezes uma rota, resultado eleitoral ou penalidade.
+
+### 9.1 Projeção de recursos na P2-02
+
+`src/engine/systems/resources.ts` recebe potencial territorial bruto, infraestrutura, tecnologia produtiva e população em pessoas. `projectCountryResources` quantiza produção e demanda de alimentos em milésimos, contabiliza consumo, déficit, descarte e cobertura, e estima a capacidade material em milésimos. `projectAllCountryResources` devolve a projeção por `CountryId` em ordem lexicográfica. `getCountryNationalIndicators` usa a projeção individual no snapshot e apresenta produção, demanda e potencial material em unidades abstratas. A qualidade de vida usa a mesma cobertura. Consultas e avanços de calendário mantêm as referências nacionais e geográficas existentes.
+
+A P2-03 aplica essa projeção por meio de `closeMonth` e registra os fluxos físicos de S0 no último fechamento. `calculateFiscalClosing` recebe a abertura fiscal e devolve um registro de lançamentos em kLM. `getFiscalClosingBalances` concilia caixa e dívida, e `getFiscalClosingIndicators` fornece as medidas de leitura. O registro não cria estoques. Materiais só ganharão demanda e consumo na M2.
+
+### 9.2 Evolução e indicadores temporais na P2-04
+
+`systems/nationalEvolution.ts` recebe as condições nacionais de abertura e os resultados físicos e fiscais da P2-03. A referência de 24% é usada para medir a verba efetiva de serviço. O financiamento do orçamento compara o gasto com o orçamento autorizado. O PIB e a população crescem pela taxa mensal composta e são quantizados uma vez. Resultados além dos domínios permanentes interrompem a publicação do comando.
+
+`lastMonthlyClosing.countries[id].evolution` guarda a abertura necessária para entender o ciclo e a qualidade de vida realizada. O estado nacional mantém `initialQualityOfLife` como referência agregada da percepção pública. Q0 vem do registro do mês anterior, ou da referência inicial no primeiro fechamento. No seletor, `foodCoverage` é a projeção com a população atual, `realizedFoodCoverage` vem do último fechamento e `qualityOfLife` usa a qualidade registrada. Antes do primeiro fechamento, a cobertura realizada é `null` e a qualidade inicial é disponibilizada com os dados iniciais. A restauração valida o último registro e a continuidade temporal antes de publicar o snapshot.
 
 ## 10. Aplicação e estado React
 
@@ -656,19 +696,22 @@ interface SaveEnvelope {
 | Versão | Valor reconhecido | Responsabilidade |
 | --- | --- | --- |
 | Formato do save | `saveFormatVersion: 1` | Estrutura do envelope |
-| Schema da partida | `state.schemaVersion: 2` | Campos autoritativos do motor |
+| Schema da partida | `state.schemaVersion: 8` | Campos autoritativos do motor |
 | Motor | `engineVersion: "0.0.0"` | Implementação do motor |
 | Gerador | `generatorVersion: "terrain-1.territory-1.province-1.identity-1"` | Versões existentes de terreno, território, províncias e identidades |
-| Regras | `rulesVersion: "1"` | Calendário, comandos e regras atuais |
+| Regras | `rulesVersion: "8"` | Calendário, evolução nacional, Utility AI e registro de decisões |
+| Balanceamento | `state.config.balance.balanceVersion: 5` | Configuração econômica persistida |
 | Banco IndexedDB | Versão estrutural `1` | Estrutura de stores e índices, independente do conteúdo do save |
 
-A versão agregada é calculada a partir das constantes dos quatro estágios em `src/engine/version.ts`, junto das versões do motor e das regras. A rotina aceita somente a combinação da tabela. Migração depende de um caminho explícito e testado em entrega futura.
+A versão agregada é calculada a partir das constantes dos quatro estágios em `src/engine/version.ts`, junto das versões do motor e das regras. O schema 8 persiste decisões e avaliações desde a P2-07. Na calibração final da P2-08, as regras passaram de 7 para 8 por causa da faixa de elegibilidade de juros da IA e da fórmula de crescimento. O peso do estímulo mudou no contrato persistido, que passou de balanceamento 4 para 5. Os sorteios nacionais seguem na versão 2. Os envelopes das regras 7 ficam incompatíveis e permanecem nos slots. A restauração preserva a configuração efetiva de saves compatíveis. Migrações automáticas ficam fora do contrato da P2. Alterar somente o cabeçalho de um save antigo não autoriza seu balanceamento.
+
+A fundação P1 usou schema 2 e regras 1. A P2-01 e a P2-02 usaram schema 3 e regras 2. A P2-03 usou schema 4 e regras 3. A P2-04 usou schema 5 e regras 4. A P2-05 usou schema 6 e regras 5. A P2-06 usou schema 7 e regras 6. As versões do envelope são conferidas antes de validar o estado. Os saves antigos continuam nos slots e recebem diagnóstico de incompatibilidade. As versões anteriores têm históricos parciais ou ausentes para a regra atual. A leitura preserva esses registros, e o novo formato exige apenas dados realmente registrados pelo seu motor.
 
 Cada versão acompanha o contrato correspondente. A forma do envelope e a codificação dos metadados pertencem ao formato. Mudanças nos campos ou nas invariantes obrigatórias de `GameState` pertencem ao schema. Uma incompatibilidade de implementação pertence à versão do motor. Mudanças nos resultados da geração para as mesmas entradas pertencem às versões dos estágios do gerador. Mudanças no resultado da simulação para os mesmos comandos pertencem à versão das regras. Algoritmo, sequência e interpretação do contador têm versão própria no PRNG. A versão estrutural do IndexedDB acompanha alterações na store, na chave ou nos índices.
 
 O ID aceita de 1 a 64 caracteres ASCII entre letras, dígitos, hífen e sublinhado. O nome aceita até 100 unidades UTF-16, exige texto além de espaços e preserva o conteúdo fornecido. Os dois timestamps são explícitos, canônicos em UTC, no formato `YYYY-MM-DDTHH:mm:ss.sssZ`. `updatedAt` deve ser igual ou posterior a `createdAt`. A criação recebe os metadados do chamador.
 
-A leitura verifica as versões antes de validar o conteúdo autoritativo. Para versões reconhecidas, exige os campos definidos e rejeita campos extras também em configuração, RNG e registros da geografia. Só são consideradas propriedades próprias, enumeráveis e de dados. São recusados getters, tipos sem representação JSON estável, ciclos, arrays esparsos e valores fora dos domínios. Entradas válidas podem ser congeladas ou ter protótipo nulo. A fronteira foi projetada para dados serializados. A validação não garante autenticidade do conteúdo nem isola objetos JavaScript hostis arbitrários.
+A leitura verifica as versões antes de validar o conteúdo autoritativo. Para versões reconhecidas, exige os campos definidos e rejeita campos extras também em configuração, RNG, geografia e registros nacionais. Só são consideradas propriedades próprias, enumeráveis e de dados. São recusados getters, tipos sem representação JSON estável, ciclos, arrays esparsos e valores fora dos domínios. Entradas válidas podem ser congeladas ou ter protótipo nulo. A fronteira foi projetada para dados serializados. A validação não garante autenticidade do conteúdo nem isola objetos JavaScript hostis arbitrários.
 
 | Diagnóstico | Condição |
 | --- | --- |
@@ -682,7 +725,7 @@ A leitura verifica as versões antes de validar o conteúdo autoritativo. Para v
 
 A validação do PRNG inclui o caminho `$.state.rngState`. Sua mensagem distingue algoritmo ou versão incompatível de contador fora do intervalo inteiro de 32 bits. A versão estrutural maior do IndexedDB é reportada pelo repositório como `database-version`, separadamente do diagnóstico de um envelope.
 
-O formato preserva o estado autoritativo. Data, indicadores, câmera, inspeção, relógio, listeners e operações pendentes ficam fora do envelope. A restauração valida o cabeçalho e delega o estado a `restoreGame` em uma única passagem de validação e cópia geográfica. Uma rejeição preserva o conteúdo recebido e a sessão de origem.
+O formato preserva o estado autoritativo. Data, indicadores, câmera, inspeção, relógio, listeners e operações pendentes ficam fora do envelope. A restauração valida o cabeçalho e delega o estado a `restoreGame` em uma única passagem de validação e cópia. Uma rejeição preserva o conteúdo recebido e a sessão de origem.
 
 ### 12.2 Repositório IndexedDB em P1.3-04
 
@@ -782,6 +825,165 @@ Firefox 161.0.1 headless em perfil temporário, Vite em `http://127.0.0.1:5196`,
 
 Gravação, atualização, leitura e listagem incluem a validação aplicada pelo repositório. A validação isolada foi medida à parte e ajuda a entender o custo da inspeção de conteúdo na listagem. As amostras verificam o comportamento local da implementação, sem limiares de desempenho ou estimativa do espaço em disco.
 
+### 13.5 Medições da P2-01
+
+Linux Mint 22.3, Intel Core i5-7200U e Node.js 26.14.0. Foram 15 aquecimentos e 300 amostras síncronas, com seeds de `0` a `99` para cada alvo de água e o orçamento de 24%. A medição usou o motor real e instrumentação externa temporária pelo relógio monotônico do Node. Exportação copia o estado. Validação e restauração recebem o envelope já em memória. O p95 usa o percentil empírico por ordem. Os valores descrevem este ambiente.
+
+| Operação | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: |
+| Criação da partida completa | 9,047 | 14,939 |
+| Geração geográfica com validação | 8,685 | 14,571 |
+| Sorteio e inicialização do estado nacional | 0,040 | 0,075 |
+| Congelamento dos dados e derivação nacional | 0,135 | 0,269 |
+| Montagem do primeiro snapshot sobre as referências preparadas | 0,003 | 0,008 |
+| Exportação de `GameState` | 0,054 | 0,105 |
+| Validação do envelope | 4,003 | 6,064 |
+| Restauração do envelope | 4,206 | 6,653 |
+
+O tamanho é o JSON UTF-8 sem compressão e inclui metadados idênticos em todas as amostras. O envelope v1 com schema 3 variou de 79.280 a 83.297 bytes, com mediana de 81.342,5 e p95 de 83.268. O aumento mediano de 7.174 bytes foi calculado comparando a mesma geografia e metadados na estrutura do schema 2. A seed `0` com 45% de água passou de 74.161 para 81.343 bytes. A geração geográfica domina o tempo de abertura nessas amostras.
+
+### 13.6 Medições da P2-02
+
+Node.js 26.14.0 em Linux Mint 22.3, Intel Core i5-7200U. Foram 30 lotes de aquecimento e 300 lotes medidos por operação, usando os 300 mundos inéditos com o perfil padrão carregado em memória. Cada lote repetiu 64 vezes a projeção dos oito países de forma individual ou pela função agregada. A ordem dos modos alternou entre lotes. O relógio monotônico mediu o lote e a duração foi dividida pelo número de chamadas. A amostra contém 153.600 chamadas individuais e 19.200 chamadas agregadas. O p95 é o percentil empírico por ordem.
+
+| Operação | p50 (µs) | p95 (µs) |
+| --- | ---: | ---: |
+| Projeção individual | 0,163 | 0,370 |
+| Lote de oito países | 2,101 | 5,047 |
+
+As medições cobrem a produção da projeção com os dados nacionais e territoriais já disponíveis. Geração geográfica, persistência e renderização ficam fora dessas amostras.
+
+### 13.7 Medições da P2-03
+
+Node.js 26.14.0 em Linux Mint 22.3, Intel Core i5-7200U. Foram usados os quatro mundos de referência e os dois orçamentos, com 30 aquecimentos e 300 amostras por operação. Cada amostra de cálculo puro é a média de 64 chamadas sobre entradas preparadas em memória. As demais operações têm uma chamada por amostra. A montagem de cada motor de entrada foi feita fora da janela de medição. O P95 é o percentil empírico por ordem.
+
+| Operação | Mediana (ms) | P95 (ms) |
+| --- | ---: | ---: |
+| Cálculo fiscal de um país | 0,014 | 0,023 |
+| Fechamento completo de oito países | 0,117 | 0,162 |
+| Lote de 29 dias sem fechamento | 0,021 | 0,031 |
+| Lote de 31 dias com um fechamento | 0,184 | 0,317 |
+| Lote de 31 dias com dois fechamentos | 0,277 | 0,515 |
+| Exportação de estado após fechamento | 0,101 | 0,152 |
+| Restauração de envelope com fechamento | 4,464 | 6,561 |
+
+O envelope é JSON UTF-8 sem compressão. Antes do primeiro fechamento, a mediana/P95 foi de 81.610/81.614 bytes. Após dois fechamentos, foi de 88.751/88.781 bytes. Na comparação pareada, o acréscimo mediano foi de 7.144 bytes. O save guarda um registro mensal independentemente de quantos meses foram processados.
+
+### 13.8 Medições da P2-04
+
+Node.js 26.14.0 em Linux Mint 22.3, Intel Core i5-7200U. Para as operações individuais, foram usados oito perfis (quatro seeds e dois orçamentos), 30 amostras de aquecimento e 300 medidas por operação. Cada amostra de evolução pura e fechamento de oito países é a média de 64 chamadas. As demais operações têm uma chamada por amostra. Para cada horizonte headless, houve oito aquecimentos e 40 amostras. As simulações partem da nação escolhida e usam lotes de até 31 dias. Geração, preparo dos estados e IndexedDB ficam fora das janelas de medição. P95 é o percentil empírico por ordem.
+
+| Operação | Amostras | Mediana (ms) | P95 (ms) |
+| --- | ---: | ---: | ---: |
+| Evolução pura de um país, após entradas fiscais e físicas | 300 | 0,0014 | 0,0023 |
+| Fechamento completo de oito países | 300 | 0,148 | 0,210 |
+| Lote de 29 dias sem fechamento | 300 | 0,020 | 0,032 |
+| Lote de 31 dias com um fechamento | 300 | 0,215 | 0,419 |
+| Lote de 31 dias com dois fechamentos | 300 | 0,333 | 0,634 |
+| Exportação em memória após dois fechamentos | 300 | 0,119 | 0,182 |
+| Restauração do envelope em memória | 300 | 4,775 | 7,355 |
+| Headless por 10 anos | 40 | 29,28 | 47,91 |
+| Headless por 50 anos | 40 | 141,56 | 181,01 |
+| Headless por 100 anos | 40 | 295,06 | 348,74 |
+
+O envelope mede JSON UTF-8 sem compressão. Antes do fechamento, a mediana/P95 foi de 83.776/83.782 bytes. Após dois fechamentos, foi de 94.681/94.717 bytes. O acréscimo mediano pareado foi de 10.902 bytes. O tamanho mantém apenas um período econômico.
+
+### 13.9 Medições da P2-05
+
+Node 26.14.0, Linux Mint 22.3, Intel Core i5-7200U. Foram feitas 20 iterações de aquecimento e 100 amostras por operação na seed 0, usando relógio monotônico fora do motor. A consulta é medida por lote de 100 candidatos idênticos. Cada amostra de comando começa com a mesma abertura restaurada. O despacho inclui publicação do snapshot. O fechamento inclui o lote de 30 dias com oito países. A restauração lê o envelope em memória e valida o estado.
+
+| Operação (ms) | Mediana | P95 |
+| --- | ---: | ---: |
+| Consulta de disponibilidade | 0,0018 | 0,0033 |
+| Despacho econômico | 0,030 | 0,053 |
+| Lote com fechamento | 0,289 | 0,542 |
+| Restauração do envelope | 5,240 | 7,692 |
+
+O mesmo envelope neutro da seed 0 após cinco fechamentos, com os mesmos metadados, passou de 94.715 a 97.490 bytes em JSON UTF-8.
+
+### 13.10 Medições da P2-06
+
+Node v26.14.0 em Linux Mint 22.3, Intel Core i5‑7200U. Relógio monotônico fora do motor, seed 0, com oito governantes no fechamento headless. As avaliações usam o mesmo estado de encerramento, e a escolha usa duas alternativas com sorteio. A execução mede a segunda validação e a preparação da transição. A restauração lê um envelope em memória. Geração e operações do IndexedDB ficam fora da medição.
+
+| Operação (ms) | Amostras | Aquecimento | Chamadas por amostra | Mediana | P95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Avaliação de um governante | 200 | 30 | 30 | 0,0124 | 0,0234 |
+| Escolha ponderada | 200 | 30 | 100 | 0,00032 | 0,00058 |
+| Validação e preparação da execução | 200 | 30 | 50 | 0,0016 | 0,0024 |
+| Fechamento de oito países com IA | 200 | 30 | 12 | 0,206 | 0,353 |
+| Headless por dez anos | 20 | 5 | 1 | 23,78 | 31,46 |
+| Headless por cinquenta anos | 20 | 5 | 1 | 126,05 | 132,53 |
+| Restauração | 100 | 20 | 1 | 5,120 | 6,908 |
+
+O envelope JSON UTF-8 após seis fechamentos na partida padrão da seed 0 tinha 99.375 bytes.
+
+### 13.11 Medições da P2-07
+
+Node v26.14.0 em Linux Mint 22.3, Intel Core i5-7200U, seed 0. O benchmark usa relógio monotônico externo ao motor. O histórico curto usa cinco fechamentos e o denso tem 335 decisões aceitas, com três países no limite de 60. A versão 7 da mesma seed após cinco fechamentos ocupa 99.332 bytes. Os envelopes da versão 8 ocupam 107.218 bytes no cenário curto e 207.316 bytes no cenário denso, em JSON UTF-8 compacto.
+
+| Operação (ms) | Amostras | Chamadas por amostra | Mediana | P95 |
+| --- | ---: | ---: | ---: | ---: |
+| Fechamento com IA, antes de reter o histórico | 200 | 10 | 0,246 | 0,488 |
+| Fechamento com retenção e cursor | 200 | 10 | 0,262 | 0,503 |
+| Exportação com histórico curto | 200 | 8 | 0,060 | 0,107 |
+| Exportação com histórico denso | 200 | 8 | 0,099 | 0,165 |
+| Restauração com histórico curto | 100 | 1 | 5,696 | 8,573 |
+| Restauração com histórico denso | 100 | 1 | 8,966 | 13,568 |
+
+Foram 30 amostras de aquecimento nas medidas de fechamento e exportação, e 20 na restauração. As duas variantes de fechamento usam o mesmo estado e alternam a ordem de execução. A diferença pareada de retenção e orquestração foi de 0,011 ms na mediana. Ambas já constroem os registros candidatos durante a fase autônoma, de modo que essa diferença mede a incorporação ao histórico e ao cursor. Os tempos excluem geração e I/O do IndexedDB.
+
+Em Firefox 161.0.1, no viewport 1366×768 e com Economia aberta, o roteiro avançou de 1º a 31 de janeiro em 10×, sem mudar a inspeção. Na build de desenvolvimento, a instrumentação de commits registrou 32 commits React no intervalo entre iniciar e pausar, 30 renderizações de `GameShell`, 31 de `CountryPanel`, 32 de `NationalEconomy` e 32 de `MapCanvas`. A contagem de limpezas do Canvas permaneceu em 3, portanto o avanço e o fechamento somaram zero redesenhos do mapa. As contagens de componentes usam a árvore React de desenvolvimento. Elas medem frequência em um único roteiro, sem estimar a duração do render nem o custo da build de produção.
+
+### 13.12 Medições da P2-08
+
+Node 26.14.0, Linux Mint 22.3, Intel Core i5‑7200U. A seed 0 e o mesmo histórico cheio foram reutilizados. A criação é medida de ponta a ponta. Inicialização nacional, geração de governantes e Utility AI usam entradas já preparadas. Para lotes e comandos, a preparação da instância fica fora da janela. Restauração e validação operam em memória. O headless mede o fechamento interno com oito governantes, sem Canvas e sem I/O. A tabela usa mediana e P95 em ms, com relógio monotônico externo ao motor.
+
+| Operação | Amostras | Aquecimento | Chamadas por amostra | Mediana | P95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Criação de partida | 60 | 10 | 1 | 12,721 | 17,468 |
+| Inicialização nacional | 120 | 20 | 8 | 0,025 | 0,058 |
+| Inicialização dos governantes | 120 | 20 | 20 | 0,011 | 0,027 |
+| Avaliação da Utility AI | 120 | 20 | 25 | 0,009 | 0,025 |
+| Fechamento com oito NPCs | 120 | 20 | 10 | 0,261 | 0,527 |
+| Lote sem fechamento | 120 | 20 | 1 | 0,014 | 0,023 |
+| Lote com um fechamento | 120 | 20 | 1 | 0,472 | 0,835 |
+| Lote com dois fechamentos | 120 | 20 | 1 | 0,681 | 1,205 |
+| Despacho econômico | 120 | 20 | 1 | 0,040 | 0,068 |
+| Exportação com 480 decisões | 120 | 20 | 5 | 0,119 | 0,227 |
+| Validação com 480 decisões | 120 | 20 | 1 | 9,647 | 12,589 |
+| Restauração do envelope cheio | 120 | 20 | 1 | 11,297 | 14,858 |
+| Headless de 10 anos | 22 | 5 | 1 | 29,392 | 37,575 |
+| Headless de 50 anos | 22 | 5 | 1 | 138,030 | 154,486 |
+| Headless de 100 anos | 22 | 5 | 1 | 295,593 | 570,444 |
+
+O envelope sintético ocupou 235.948 bytes UTF-8. No Firefox, doze ciclos reais de gravar, sobrescrever, restaurar e excluir slots densos, alternando exclusão a cada quatro gravações, ficaram entre 235.939 e 238.703 bytes. Os oito países chegaram a 60 decisões cada. Doze comparações divergiram na ordem de enumeração das chaves, e a comparação canônica confirmou conteúdo igual em todas. A continuidade usa igualdade de dados, com o ordinal definindo a ordem das decisões.
+
+Em dois roteiros de 30 avanços em 10× no Firefox 161.0.1, a contagem de limpezas do Canvas ficou em três antes e depois, tanto no servidor de desenvolvimento quanto na build de produção. Os dois roteiros tiveram 32 commits React no trecho medido. Em desenvolvimento, houve 30 renderizações de GameShell, 31 do CountryPanel e 32 de NationalEconomy e MapCanvas. Na build de produção, o intervalo observado entre alterações de data no DOM teve mediana de 102 ms e P95 de 109 ms. Da mutação do DOM ao callback de pintura, a mediana ficou abaixo da resolução de 1 ms e o P95 foi de 13 ms. Essa última medida cobre a espera por um frame e não isola a duração do render React. Houve três carregamentos e descartes consecutivos na build. Os custos do comando e do fechamento estão bem abaixo dos 100 ms por dia no hardware medido. A evidência atual não indica necessidade de Worker.
+
+### 13.13 Medições da calibração final da P2-08
+
+Linux x86-64, Core i5-7200U, Node 26.14.0, Firefox 161.0.1. As medições Node usaram `performance.now()` com a seed 0. A criação teve 10 aquecimentos, as simulações 5, e as demais operações 20. Preparação de fixtures ficou fora dos intervalos. As operações menores foram repetidas no mesmo intervalo e a duração foi dividida pelo número de chamadas. Os números headless medem o próprio motor por 120, 600 ou 1.200 fechamentos, com oito governantes, sem interface ou auditoria do runner.
+
+| Operação | Amostras | Mediana (ms) | P95 (ms) |
+| --- | ---: | ---: | ---: |
+| Criação de partida | 60 | 12,535 | 21,939 |
+| Inicialização nacional | 120 | 0,032 | 0,060 |
+| Inicialização de governantes | 120 | 0,011 | 0,026 |
+| Avaliação da Utility AI por governante | 120 | 0,013 | 0,023 |
+| Fechamento com oito governantes | 120 | 0,256 | 0,502 |
+| Lote sem fechamento | 120 | 0,014 | 0,025 |
+| Lote com um fechamento | 120 | 0,475 | 0,867 |
+| Lote com dois fechamentos | 120 | 0,708 | 1,228 |
+| Despacho de ação econômica | 120 | 0,041 | 0,072 |
+| Exportação de estado cheio | 120 | 0,117 | 0,230 |
+| Validação de estado cheio | 120 | 9,515 | 12,904 |
+| Restauração de envelope cheio | 120 | 10,721 | 13,247 |
+| Headless 10 anos | 22 | 31,303 | 40,336 |
+| Headless 50 anos | 22 | 128,401 | 135,000 |
+| Headless 100 anos | 22 | 272,790 | 281,794 |
+
+O envelope de benchmark com 480 decisões ocupou 235.949 bytes. Doze ciclos nativos de gravação, leitura, sobrescrita e exclusão de históricos cheios registraram 235.940 a 238.713 bytes. No trecho observado a 10×, foram 32 commits React no desenvolvimento e 32 na produção, com zero desenhos adicionais do Canvas em ambos. Na build de produção, 30 amostras entre mudanças de data tiveram mediana de 102 ms e P95 de 118 ms. O tempo observado do fim do commit ao próximo quadro teve mediana de 0 ms e P95 de 17 ms no instrumento do navegador. Essa amostra mede a cadência e a apresentação de quadros no Firefox headless. A medição em produção abrangeu commits e apresentação de quadros. O tempo do fechamento ficou bem abaixo do intervalo nominal de 100 ms por tick a 10×. A cadência de apresentação medida variou em torno desse intervalo. As medições preservam a execução local na thread principal.
+
 ## 14. Testes e critérios de conclusão
 
 Vitest executa os testes headless com o motor real e sem JSDOM. `tsc -b` verifica os projetos separadamente da transformação do Vite. `npm run typecheck:engine` verifica o motor com ES2023, sem bibliotecas de navegador ou tipos de Node.js. O ESLint verifica estilo e restringe as importações do motor à própria camada. As fixtures de Canvas rodam no navegador com o Vite e complementam o roteiro na aplicação real.
@@ -832,6 +1034,68 @@ Na consolidação, `npm run check` voltou a passar com 529 testes, incluindo 23 
 Foram reexecutadas no Firefox 161.0.1 as 46 verificações do mapa e as fases `suite` (25 verificações), `audit`, `prepare`, `verify` e `cleanup` da fixture IndexedDB. Em perfis isolados, os roteiros de interface repetiram troca real de aba, navegação por teclado, gravação, cancelamento, sobrescrita, exclusão, recarga e reinício normal do navegador. A restauração manteve o dia 9 e a revisão 10, com zero timers e zero avanços antes de retomar. No WebKitGTK 2.52.6 foram repetidas as 25 verificações nativas e o roteiro complementar de salvar, recarregar e excluir.
 
 A fase `audit` repetiu as quatro seeds e confirmou igualdade no dia 3.652, revisão 121, após três restaurações por seed. Verificou também o limite de 31/12/9999, a preservação de registros inválidos e incompatíveis e o rollback de solicitações em transações reais. Cota e falhas de ambiente seguem cobertas pelos testes controlados. Na nova observação instrumentada, os 20 ciclos terminaram com saldo zero dos recursos de sessão após cada saída, e a conexão foi liberada na desmontagem da aplicação. A amostra de 30 avanços em 10× registrou zero redesenhos causados pelo calendário. As medições de latência das seções 13.1 a 13.4 pertencem aos respectivos marcos.
+
+### 14.3 Verificações da P2-01
+
+`npm run check` passou com 570 testes. Foram preservados os 529 objetivos anteriores e os dez hashes SHA-256 de geografia. Os novos casos cobrem determinismo, isolamento de países, configuração efetiva, limites, projeção fiscal, integridade dos snapshots e round-trip do estado nacional. O teste de restauração preserva valores diferentes dos sorteados e confirma que a cobertura pode ficar abaixo de 85% em um estado válido.
+
+No Firefox 161.0.1 headless, em perfis e bancos isolados, passaram as 46 verificações de mapa (21 de interação, 16 de escolha e nove de resize e ciclo de vida) e as 25 verificações nativas de IndexedDB. Também passaram as fases de auditoria, preparação, verificação após recarga e novo processo do Firefox, e remoção do banco de teste. A auditoria leu envelopes P1 no schema 2 com regras 1, conferiu o diagnóstico e comparou o registro bruto antes e depois de operações em outros slots. Quatro seeds foram comparadas em partidas contínuas e após três restaurações, até o dia 3.652 e a revisão 121. Na aplicação, o roteiro gerou a seed `0`, escolheu Arraélia, avançou a data, salvou em 02/01/2030 e carregou novamente após recarregar a página. Data e nação coincidiram, o mapa foi exibido e o relógio abriu pausado a 1×. A execução no Firefox terminou sem erros de console.
+
+No WebKitGTK 2.52.6, também passaram as 25 verificações nativas e a auditoria do schema anterior. O roteiro pela interface gravou Arraélia no dia 3, revisão 4, comparou o estado integral após recarregar, conferiu o relógio pausado a 1× e excluiu o slot mediante confirmação.
+
+### 14.4 Verificações da P2-02
+
+A suíte inicial confirmou 570 testes e os dez hashes geográficos. A validação final passou com 595 testes e preservou os dez hashes. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. A regressão da P2-02 cobre as unidades físicas, o cenário de 240/200 unidades, os limites de arredondamento, conservação, ordem estável e o round-trip de configurações anteriores e atuais após cruzar meses sem fechamento. O Firefox 161.0.1 passou pelas 46 verificações de mapa, 25 nativas de IndexedDB, auditoria, recarga e reinício. Em outro banco isolado, quatro envelopes realmente exportados pela P2-01 (seeds `0`, `4`, `32`, `64`) e um envelope novo foram gravados e restaurados com estado integral. Os anteriores conservaram 24% de orçamento e a densidade original. O novo manteve 22% e a faixa adotada. Pela interface, o teste salvou Arraélia em 02/01/2030 e conferiu data, nação, relógio pausado em 1× e mapa após carregar.
+
+### 14.5 Verificações da P2-03
+
+A suíte inicial passou com 595 testes e os dez hashes geográficos originais. A suíte final passou com 630 testes e os mesmos hashes. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. Os testes da P2-03 cobrem os quatro cenários normativos, precisão inteira, maiores restos, limite de crédito, viradas gregorianas, equivalência entre lotes e rollback de um comando com dois fechamentos. A falha no segundo mês preservou o snapshot anterior também pela sessão.
+
+Em perfil isolado, o Firefox 161.0.1 passou nas 46 verificações de mapa, nas 25 de IndexedDB e nas fases de auditoria, recarga e novo processo. A fixture gravou dois slots no dia 29 e no dia 30. Após recarregar, o primeiro produziu exatamente o fechamento do segundo ao avançar um dia. O segundo passou a 01/02 mantendo saldos e registro de janeiro. A auditoria comparou os registros incompatíveis antes e depois de listar, consultar e operar outros slots, incluindo um envelope schema 3 com meses avançados. Também repetiu a continuidade em quatro seeds até o dia 3.652. Na aplicação, o roteiro de salvar Arraélia, recarregar e abrir o slot conservou data, mapa e relógio pausado em 1×.
+
+### 14.6 Verificações da P2-04
+
+A suíte de entrada preservou os 630 testes e os dez hashes geográficos. A validação final passou com 642 testes e os mesmos hashes. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. Os testes da P2-04 cobrem crescimento composto, convergência e recessão, escassez e recuperação, financiamento efetivo, percepção pública, teto de PIB e evolução após restauração. A validação distingue a cobertura realizada da projetada e rejeita um registro de qualidade incoerente.
+
+O Firefox 161.0.1 passou nas 46 verificações de mapa, nas 25 de IndexedDB e nas fases de auditoria, recarga e reinício. A fixture restaurou PIB, população, saúde e percepção evoluídos depois de 60 fechamentos, preservando a qualidade inicial e a realizada. Ela também repetiu a comparação em quatro seeds por dez anos e as verificações na fronteira do primeiro mês. Um envelope realmente gerado com a P2-03 no dia 186 foi gravado em outro banco isolado. Listagem e leitura o identificaram como incompatível, e o registro bruto permaneceu idêntico. O roteiro pela aplicação também preservou mapa, data, nação e relógio pausado em 1× após carregar o slot.
+
+### 14.7 Verificações da P2-05
+
+A entrada passou com 642 testes e os dez hashes geográficos originais. A validação final passou com 686 testes em 34 arquivos, incluindo os hashes. Também passaram a verificação isolada do motor, a inspeção de dependências e `git diff --check`. Os testes cobrem autoridade, limites, repartição inteira, preservação de caixa no despacho, financiamento do estímulo, revisão, fila da sessão, pausa e equivalência entre lotes e dias avulsos após restaurar.
+
+No Firefox 161.0.1, um perfil isolado executou 46 verificações de mapa e 25 nativas de IndexedDB, além de auditoria, recarga e reinício. Os slots foram gravados nos dias 29, 30 e 60. As políticas escolhidas no dia 29 entraram em vigor no primeiro fechamento. No dia 60, após a recarga e também após reiniciar o Firefox, o alvo +1 conservou intensidade efetiva 0,4375 e faltava um fechamento para liberar o tributo. A orientação seguiu em cooldown após o terceiro fechamento. Um envelope real da P2-04 no dia 155 continuou incompatível e com o registro bruto intacto. Na aplicação, o roteiro abriu a seed 0, escolheu Arraélia, avançou, salvou, recarregou e recuperou a data com mapa e relógio pausado em 1×.
+
+### 14.8 Verificações da P2-06
+
+A suíte de entrada passou com 686 testes e os dez hashes geográficos. A validação final passou com 699 testes em 35 arquivos. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. A cobertura inclui contrastes ideológicos com o mesmo sorteio, critérios de manter, política estrangeira aplicada ao mês seguinte, reversão integral diante de falha no segundo mês e equivalência após reagrupamento de dias e restauração.
+
+No Firefox 161.0.1 em perfil isolado, passaram 46 verificações de mapa e 25 nativas de IndexedDB. O roteiro restaurou um slot com decisões estrangeiras já aceitas e preservou os cursores após recarga e reinício. A auditoria comparou com a partida contínua em quatro seeds por dez anos. Um envelope real da P2-05 no dia 155 permaneceu intacto ao ser classificado como incompatível. A interface de mapa, calendário e slots passou pelo roteiro da aplicação na seed 0.
+
+### 14.9 Verificações da P2-07
+
+A suíte de entrada passou com 699 testes. A suíte final passou com 709 testes em 37 arquivos e os dez hashes geográficos originais. Também passaram `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check`. Os novos testes cobrem unidades pt-BR, autoridade, propostas, ordem de registros no mesmo dia, retenção, restauração, último fechamento e rollback do histórico.
+
+Em um perfil isolado do Firefox 161.0.1 passaram 46 verificações de mapa, 25 de IndexedDB e o roteiro da aplicação. Na seed 0, o roteiro inspecionou países antes de escolher Arraélia, validou navegação por seta e foco na confirmação, bloqueou uma proposta de 80% e confirmou 29% em pausa com clique duplicado. A receita realizada em janeiro foi LM 8,71 bilhões. O roteiro passou a autorizar 24% do PIB, destinou 24% do orçamento à economia e escolheu estímulo. Em Ilvaíria, inspecionou o perfil de Orel Dorenal e seu histórico estrangeiro. O save de 28/02/2030 restaurou as três decisões, o cooldown parcial, a intensidade 0,25, indicadores e histórico após recarregar a página e após reiniciar o Firefox com a mesma origem e perfil. Retomar até o fechamento de março liberou a alteração tributária. Sair encerrou o mapa e as atualizações da sessão. Um envelope real do schema 7 permaneceu intacto no banco de teste.
+
+Os viewports 1024×768, 1366×768, 1920×1080 e 390×844 mantiveram as quatro áreas do painel visíveis e a página sem rolagem horizontal. As larguras observadas do Canvas foram 596, 820, 958 e 356 px. O roteiro do aplicativo terminou sem erros JavaScript no console. As capturas e os arquivos do roteiro ficaram fora do repositório.
+
+### 14.10 Verificações da P2-08
+
+A entrada passou com 709 testes com os dez hashes geográficos. A validação final passou com 711 testes, os mesmos hashes, verificação isolada do motor, dependências e diff. Os dois novos casos rejeitam cooldown histórico impossível e verificam restauração, descarte e avanço equivalente com o histórico inicialmente cheio em todos os países. A nota sobre atomicidade continua comprovada pelas fixtures de falha no segundo fechamento fiscal ou na segunda decisão interna. A validação do histórico agora confere o intervalo entre decisões retidas, o trimestre de ações de orçamento e juros de NPCs e a compatibilidade da contagem retida. As jornadas válidas mantêm schema 8, regras 7, balanceamento 4 e envelope e banco 1.
+
+No Firefox 161.0.1, o roteiro de desenvolvimento passou nas 46 verificações de mapa e 25 reais de IndexedDB, com recarga e reinício, legado preservado e auditoria dos slots densos. Na aplicação, verificou as quatro ações, rejeição de proposta, cooldowns, histórico e foco por teclado na seed 0. Um rascunho preparado para Arraélia sumiu ao inspecionar Ilvaíria. A resposta retardada do comando de juros atualizou somente Arraélia e deixou a tela estrangeira sem feedback impróprio. O save de 28/02/2030 conservou as quatro decisões. As quatro dimensões 1024×768, 1366×768, 1920×1080 e 390×844 passaram sem rolagem horizontal. A build de produção repetiu o roteiro funcional e três ciclos de carregamento e descarte. Os roteiros terminaram sem erros da aplicação no console. As capturas e saídas ficaram fora do Git.
+
+### 14.11 Verificações da calibração final da P2-08
+
+A suíte inicial passou com 711 testes. A suíte final passou com 719, incluindo as fronteiras exatas dos candidatos de juros, o uso do peso 1,44 na evolução e a incompatibilidade de save com schema 8 e regras 7. Os dez hashes geográficos foram preservados. `npm run check`, `npm run typecheck:engine`, `npm ls --depth=0` e `git diff --check` passaram. Os testes de histórico, equivalência de lotes, atomicidade de dois fechamentos e comparação após restauração continuam cobrindo a validação corrigida na primeira rodada da P2-08.
+
+Firefox com perfil e bancos isolados executou 46 verificações de mapa e 25 nativas de IndexedDB. Na aplicação real, Arraélia recebeu as quatro ações, a arrecadação de janeiro foi LM 8,71 bilhões e os cooldowns, políticas e históricos sobreviveram à recarga e ao reinício com a mesma origem. O roteiro verificou teclado, submissão dupla, troca de inspeção com proposta e resposta pendente, autoridades, controle do tempo e descarte da sessão. Passou nas resoluções 1024×768, 1366×768, 1920×1080 e 390×844, sem erros de aplicação no console. A build de produção repetiu o roteiro representativo e três ciclos de carregamento e descarte.
+
+Um envelope criado nas regras 7 antes de alterar o motor, no dia 155 do schema 8, ficou incompatível e foi conferido byte a byte após leitura e listagem. Os testes também fizeram continuidade de dez anos após salvamentos nas seeds 0, 4, 32 e 64. Os 12 ciclos de capacidade conservaram 60 registros por país, seus ordinais e o estado após restauração. As cinco capturas reais ficaram fora do Git. O proprietário concluiu a revisão final da P2 e aprovou seu encerramento.
+
+### 14.12 Consolidação da P2
+
+A revisão final foi aprovada pelo proprietário. A auditoria de consolidação abrangeu o motor, a interface, as dependências e o conjunto de arquivos das oito tarefas. O `npm run check` da consolidação passou com 719 testes. O typecheck isolado do motor, a listagem de dependências e a verificação de diff também passaram. Os artefatos de benchmark, capturas e bancos de teste ficam fora do repositório. Os contratos desta entrega são schema 8, regras 8, balanceamento 5, envelope 1 e IndexedDB 1, com os quatro estágios da geração geográfica na versão 1. O motor permanece na thread principal, conforme as medições da seção 13.13.
 
 ## 15. Implementação incremental
 

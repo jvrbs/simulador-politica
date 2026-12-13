@@ -4,7 +4,7 @@ import { createGameSession } from '../../src/application/session/gameSession.ts'
 import { createGame } from '../../src/engine/core/game.ts'
 import type { CommandResult, GameCommand } from '../../src/engine/core/game.ts'
 import type { GameSnapshot, GameState } from '../../src/engine/model/game.ts'
-import { createLocalEngine } from '../../src/infrastructure/engine/localEngineAdapter.ts'
+import { createLocalEngine, restoreLocalEngine } from '../../src/infrastructure/engine/localEngineAdapter.ts'
 
 const chooseFirst: GameCommand = { type: 'choose-country', countryId: 'country:1' }
 const chooseSecond: GameCommand = { type: 'choose-country', countryId: 'country:2' }
@@ -469,4 +469,60 @@ it('protege a projeção publicada e mantém a exportação independente', async
   expect(session.getSnapshot()).toBe(snapshot)
   expect(snapshot.game.world.tiles[0].r).toBe(0)
   session.dispose()
+})
+
+it('mantém a publicação anterior se um lote falhar no segundo fechamento', async () => {
+  const start = fixture()
+  const state = { ...start.chosenState, day: 29, revision: 2 }
+  const country = state.countryNationalStates['country:8']
+  assert(country)
+  country.economy.annualRealGdp = 240_000_000
+  Object.assign(country.publicFinances, { treasury: Number.MAX_SAFE_INTEGER - 900_000, debt: 0 })
+  const local = restoreLocalEngine(state)
+  assert(local.ok)
+  const session = await createGameSession(local.port)
+  try {
+    const before = session.getSnapshot().game
+    await expect(session.dispatch({ type: 'advance-days', days: 31 })).rejects.toMatchObject({
+      code: 'session-failed', cause: expect.any(RangeError),
+    })
+    expect(session.getSnapshot()).toMatchObject({ status: 'failed' })
+    expect(session.getSnapshot().game).toBe(before)
+    expect(session.getSnapshot().game).toMatchObject({ day: 29, revision: 2, lastMonthlyClosing: null })
+  } finally {
+    session.dispose()
+  }
+})
+
+it('serializa a exportação entre uma ação econômica pendente e o avanço mensal', async () => {
+  const session = await createGameSession(localPort())
+  try {
+    await session.dispatch(chooseFirst)
+    const command = session.dispatch({ type: 'economic-action', actionId: 'tax.set', payload: { taxRate: 0.30 } })
+    const exporting = session.exportState()
+    const month = session.dispatch({ type: 'advance-days', days: 30 })
+    await expect(command).resolves.toMatchObject({ ok: true, revision: 2 })
+    const saved = await exporting
+    expect(saved).toMatchObject({
+      day: 0, revision: 2, lastMonthlyClosing: null,
+      countryNationalStates: {
+        'country:1': {
+          publicFinances: { taxRate: 0.30 },
+          economicPolicy: { actions: { 'tax.set': { lastAcceptedMonth: 0, acceptedCount: 1 } } },
+        },
+      },
+    })
+    await expect(month).resolves.toMatchObject({ ok: true, revision: 3 })
+    expect(session.getSnapshot().game?.lastMonthlyClosing?.countries['country:1']?.fiscal.opening.taxRate).toBe(0.30)
+    const reopened = restoreLocalEngine(saved)
+    assert(reopened.ok)
+    try {
+      await expect(reopened.port.dispatch({ type: 'economic-action', actionId: 'tax.set', payload: { taxRate: 0.31 } }))
+        .resolves.toMatchObject({ ok: false, code: 'action-cooldown', revision: 2 })
+    } finally {
+      reopened.port.dispose()
+    }
+  } finally {
+    session.dispose()
+  }
 })

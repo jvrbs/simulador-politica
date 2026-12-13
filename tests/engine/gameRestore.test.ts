@@ -1,6 +1,9 @@
+import { terminalEvaluations } from '../fixtures/terminalEvaluations.ts'
 import { assert, beforeAll, expect, it, vi } from 'vitest'
+import { initialBalanceConfig } from '../../src/engine/config/balance.ts'
 import { initialTerrainConfig } from '../../src/engine/config/terrain.ts'
-import { maxGameDay } from '../../src/engine/core/calendar.ts'
+import { closeMonth } from '../../src/engine/systems/monthlyClosing.ts'
+import { completedEconomicMonths, maxGameDay } from '../../src/engine/core/calendar.ts'
 import { createGame, restoreGame } from '../../src/engine/core/game.ts'
 import { validateGameState } from '../../src/engine/core/gameStateValidation.ts'
 import type { GameState } from '../../src/engine/model/game.ts'
@@ -56,9 +59,9 @@ it('preserva a seed literal e valida o mundo com a configuração personalizada 
   const result = restoreGame(JSON.parse(JSON.stringify(state)))
   assert(result.ok)
   expect(result.engine.exportState()).toEqual(state)
-  expect(result.engine.exportState().config).toEqual(config)
+  expect(result.engine.exportState().config).toEqual({ ...config, balance: initialBalanceConfig })
   expect(result.engine.getSnapshot().seed).toBe(seed)
-  expect(restoreGame({ ...state, config: { ...config, terrain: initialTerrainConfig } }))
+  expect(restoreGame({ ...state, config: { ...state.config, terrain: initialTerrainConfig } }))
     .toMatchObject({ ok: false, issues: expect.arrayContaining([expect.objectContaining({ code: 'WATER_RANGE' })]) })
 })
 
@@ -66,7 +69,11 @@ it('reconstrói indicadores uma vez sem gerar geografia nem consumir o PRNG salv
   const random = restoreRandom(initial.rngState)
   for (let draw = 0; draw < 37; draw += 1) random.next()
   const rngState = random.getState()
-  const input = { ...initial, selectedPlayerCountryId: choose.countryId, rngState, day: 31, revision: 2 }
+  const created = createGame('0')
+  assert(created.ok)
+  assert(created.engine.dispatch(choose).ok)
+  assert(created.engine.dispatch({ type: 'advance-days', days: 31 }).ok)
+  const input = { ...created.engine.exportState(), rngState }
   const next = Array.from({ length: 12 }, () => random.next())
 
   const generate = vi.spyOn(generation, 'generateGeographicWorld')
@@ -128,9 +135,22 @@ it('mantém motores, entrada e exportações independentes e snapshots imutávei
 })
 
 it('restaura o horizonte válido e preserva a revisão e o RNG após rejeitar um avanço', () => {
-  const saved = {
-    ...initial, day: maxGameDay, revision: 1 + Math.ceil(maxGameDay / 31), selectedPlayerCountryId: choose.countryId,
+  const closing = closeMonth(
+    { year: 9999, month: 12 }, initial.countryNationalStates,
+    territorialStats.getAllCountryTerritorialStats(initial.world), initial.config.balance,
+  )
+  const governors = { ...initial.governors }
+  delete governors[choose.countryId]
+  for (const [id, governor] of Object.entries(governors)) {
+    assert(governor)
+    governors[governor.countryId] = { ...governor, lastDecisionMonth: completedEconomicMonths(maxGameDay) }
+    expect(id).toBe(governor.countryId)
   }
+  const saved = {
+    ...initial, ...closing, day: maxGameDay, revision: 1 + Math.ceil(maxGameDay / 31), selectedPlayerCountryId: choose.countryId,
+    governors,
+  }
+  saved.decisionJournal = { records: {}, latest: terminalEvaluations(saved.governors, maxGameDay) }
   const result = restoreGame(saved)
   assert(result.ok)
   const snapshot = result.engine.getSnapshot()
@@ -151,7 +171,7 @@ it('aceita o aviso geográfico legítimo da seed 4', () => {
 
 it('diagnostica um schema antigo mesmo que a estrutura antiga tenha campos diferentes', () => {
   expect(restoreGame({ schemaVersion: 1, seed: '0' })).toMatchObject({
-    ok: false, code: 'incompatible-state-schema', path: '$.schemaVersion', expected: 2, actual: 1,
+    ok: false, code: 'incompatible-state-schema', path: '$.schemaVersion', expected: 8, actual: 1,
   })
 })
 
@@ -210,11 +230,11 @@ it('rejeita ciclos, arrays esparsos e objetos não serializáveis', () => {
 
 it.each([
   [null, '$.config'], [{ ...initialTerrainConfig }, '$.config.width'],
-  [{ terrain: { ...initialTerrainConfig, width: Number.MAX_SAFE_INTEGER }, provinceSize: { min: 5, max: 15 } }, '$.config.terrain'],
-  [{ terrain: { ...initialTerrainConfig, water: { min: 0.55, target: 0.4, max: 0.3 } }, provinceSize: { min: 5, max: 15 } }, '$.config.terrain'],
-  [{ terrain: { ...initialTerrainConfig, landTargets: { field: 1, forest: 0, mountain: 0, desert: 0 } }, provinceSize: { min: 5, max: 15 } }, '$.config.terrain'],
-  [{ terrain: initialTerrainConfig, provinceSize: { min: 15, max: 5 } }, '$.config.provinceSize'],
-  [{ terrain: initialTerrainConfig, provinceSize: { min: 1, max: 65_537 } }, '$.config.provinceSize'],
+  [{ terrain: { ...initialTerrainConfig, width: Number.MAX_SAFE_INTEGER }, balance: initialBalanceConfig, provinceSize: { min: 5, max: 15 } }, '$.config.terrain'],
+  [{ terrain: { ...initialTerrainConfig, water: { min: 0.55, target: 0.4, max: 0.3 } }, balance: initialBalanceConfig, provinceSize: { min: 5, max: 15 } }, '$.config.terrain'],
+  [{ terrain: { ...initialTerrainConfig, landTargets: { field: 1, forest: 0, mountain: 0, desert: 0 } }, balance: initialBalanceConfig, provinceSize: { min: 5, max: 15 } }, '$.config.terrain'],
+  [{ terrain: initialTerrainConfig, balance: initialBalanceConfig, provinceSize: { min: 15, max: 5 } }, '$.config.provinceSize'],
+  [{ terrain: initialTerrainConfig, balance: initialBalanceConfig, provinceSize: { min: 1, max: 65_537 } }, '$.config.provinceSize'],
 ])('rejeita a configuração inválida %s', (config, path) => {
   expect(restoreGame({ ...initial, config })).toMatchObject({ ok: false, path })
 })

@@ -1,10 +1,15 @@
-import { useRef } from 'react'
-import type { ComponentRef } from 'react'
+import { useRef, useState } from 'react'
+import type { ComponentRef, ReactNode } from 'react'
 import type { GameSnapshot } from '../../../engine/model/game.ts'
 import type { CountryId, HexId } from '../../../engine/model/world.ts'
 import { terrainPalette } from '../map/mapMode.ts'
 import layout from '../../styles/layout.module.css'
 import styles from './CountryPanel.module.css'
+import { NationalOverview, NationalEconomy } from './NationalFigures.tsx'
+import { NationalHistory } from './NationalHistory.tsx'
+import { NationalPolicies } from './NationalPolicies.tsx'
+import type { SubmitEconomicAction } from './NationalPolicies.tsx'
+import nationalStyles from './NationalPanel.module.css'
 
 const landTerrains = ['field', 'forest', 'mountain', 'desert'] as const
 const number = new Intl.NumberFormat('pt-BR')
@@ -25,9 +30,10 @@ interface CountryPanelProps {
     onConfirm: () => void
   }
   choiceFeedback?: CountryChoiceFeedback | null
+  onEconomicAction?: SubmitEconomicAction
 }
 
-export function CountryPanel({ game, inspectedCountryId, selectedHexId, choice, choiceFeedback }: CountryPanelProps) {
+export function CountryPanel({ game, inspectedCountryId, selectedHexId, choice, choiceFeedback, onEconomicAction }: CountryPanelProps) {
   const title = useRef<ComponentRef<'h2'>>(null)
   const { world } = game
   const country = inspectedCountryId === null ? undefined : world.countries[inspectedCountryId]
@@ -76,8 +82,9 @@ export function CountryPanel({ game, inspectedCountryId, selectedHexId, choice, 
         </div>
       )}
       {country && stats ? (
-        <>
-          <p className={styles.caption}>Características geográficas</p>
+        <NationalSections key={country.id} game={game} countryId={country.id} onEconomicAction={onEconomicAction}>
+          <details open={selectedPlayerCountryId === null} className={nationalStyles.details}>
+          <summary>Características geográficas</summary>
           <dl className={styles.facts}>
             <div><dt>Área terrestre</dt><dd>{number.format(stats.area)} hexágonos</dd></div>
             <div><dt>Províncias</dt><dd>{number.format(stats.provinceCount)}</dd></div>
@@ -103,8 +110,9 @@ export function CountryPanel({ game, inspectedCountryId, selectedHexId, choice, 
             <div><dt>Alimentos</dt><dd>{number.format(stats.foodPotential)} unidades/mês</dd></div>
             <div><dt>Materiais</dt><dd>{number.format(stats.materialPotential)} unidades/mês</dd></div>
           </dl>
-          <p className={styles.caption}>Potencial do terreno, antes de produtividade e modificadores. A produção efetiva ainda não é simulada.</p>
-        </>
+          <p className={styles.caption}>Potencial do terreno, antes da produtividade. Os fluxos realizados ficam em Economia.</p>
+          </details>
+        </NationalSections>
       ) : <p className={styles.caption}>Clique em terra no mapa ou use a lista de países para comparar suas características.</p>}
       {tile && (
         <div className={styles.hex}>
@@ -115,4 +123,33 @@ export function CountryPanel({ game, inspectedCountryId, selectedHexId, choice, 
       )}
     </section>
   )
+}
+
+const sectionLabels = { overview: 'Visão geral', economy: 'Economia', policies: 'Políticas', history: 'Histórico' }
+const sections = ['overview', 'economy', 'policies', 'history'] as const
+
+function NationalSections({ game, countryId, onEconomicAction, children }: {
+  game: GameSnapshot; countryId: CountryId; onEconomicAction?: SubmitEconomicAction; children: ReactNode
+}) {
+  const [section, setSection] = useState<typeof sections[number]>('overview')
+  return <>
+    <nav className={nationalStyles.areas} aria-label="Áreas do painel nacional">
+      {sections.map((id) => <button key={id} type="button" aria-pressed={id === section}
+        aria-controls="national-panel-content" data-national-section={id} onClick={() => setSection(id)}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+          event.preventDefault()
+          const step = event.key === 'ArrowRight' ? 1 : -1
+          const next = sections[(sections.indexOf(id) + step + sections.length) % sections.length]
+          setSection(next)
+          event.currentTarget.parentElement?.querySelector<globalThis.HTMLButtonElement>(`[data-national-section="${next}"]`)?.focus()
+        }}>{sectionLabels[id]}</button>)}
+    </nav>
+    <div id="national-panel-content" role="region" aria-label={sectionLabels[section]}>
+      {section === 'overview' && <><NationalOverview game={game} countryId={countryId} />{children}</>}
+      {section === 'economy' && <NationalEconomy game={game} countryId={countryId} />}
+      {section === 'policies' && <NationalPolicies game={game} countryId={countryId} onSubmit={onEconomicAction} />}
+      {section === 'history' && <NationalHistory game={game} countryId={countryId} />}
+    </div>
+  </>
 }

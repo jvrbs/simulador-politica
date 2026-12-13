@@ -1,35 +1,58 @@
+import { initializeGovernors } from '../ai/governors.ts'
+import { copyBalanceConfig, initialBalanceConfig, nationalInitializationVersion, readBalanceConfig } from '../config/balance.ts'
 import { calendarConfig } from '../config/calendar.ts'
+import { appendDecision, copyDecisionJournal, recordDecision } from '../model/decisionJournal.ts'
+import { copyCountryNationalState } from '../model/countryNationalState.ts'
 import { copyGameConfig, gameSchemaVersion } from '../model/game.ts'
 import type { DeepReadonly, GameConfig, GameSnapshot, GameState } from '../model/game.ts'
+import { copyGovernors } from '../model/governor.ts'
+import { copyMonthlyClosing } from '../model/monthlyClosing.ts'
 import { isCountryId } from '../model/world.ts'
 import type { CountryId } from '../model/world.ts'
 import { createRandom } from '../random/random.ts'
+import { getAllCountryNationalIndicators } from '../selectors/countryNationalIndicators.ts'
 import { getAllCountryTerritorialStats } from '../selectors/countryTerritorialStats.ts'
+import { preparePlayerEconomicAction } from '../systems/economicActions.ts'
+import type { EconomicActionAvailability, EconomicActionCommand } from '../systems/economicActions.ts'
+import { closeReachedMonths, projectMonthlyClosing } from '../systems/monthlyClosing.ts'
 import { generateGeographicWorld } from '../world/generateGeographicWorld.ts'
 import type { GeographicWorldResult } from '../world/generateGeographicWorld.ts'
 import type { WorldValidationIssue } from '../world/validateWorld.ts'
 import { dayToDate, maxGameDay } from './calendar.ts'
 import { validateGameState } from './gameStateValidation.ts'
 import type { GameStateFailure } from './gameStateValidation.ts'
+import { initializeNationalStates } from './initializeNationalStates.ts'
 
 export type GameCommand =
   | { readonly type: 'choose-country'; readonly countryId: CountryId }
   | { readonly type: 'advance-days'; readonly days: number }
+  | EconomicActionCommand
 
 type CommandErrorCode = 'invalid-command' | 'unknown-command' | 'invalid-country-id'
   | 'country-not-found' | 'country-already-chosen' | 'invalid-days' | 'country-not-chosen'
   | 'day-limit-exceeded' | 'revision-limit-exceeded'
+  | Extract<EconomicActionAvailability, { ok: false }>['code']
 
 export type CommandResult =
   // daysAdvanced está presente em todo avanço aceito.
   | { readonly ok: true; readonly revision: number; readonly events: readonly []; readonly daysAdvanced?: number }
-  | { readonly ok: false; readonly code: CommandErrorCode; readonly message: string; readonly revision: number }
+  | { readonly ok: false; readonly code: CommandErrorCode; readonly message: string; readonly revision: number; readonly remainingMonths?: number }
 
 export type GameEngine = ReturnType<typeof createEngine>
+
+type NationalCreationFailure =
+  | { readonly reason: 'invalid-config'; readonly path: string; readonly message: string }
+  | Omit<Extract<ReturnType<typeof initializeNationalStates>, { ok: false }>, 'ok'>
 
 export type GameCreationResult =
   | { readonly ok: true; readonly engine: GameEngine }
   | Extract<GeographicWorldResult, { ok: false }>
+  | {
+    readonly ok: false
+    readonly stage: 'national'
+    readonly seed: string
+    readonly failure: NationalCreationFailure
+  }
 
 export type GameRestoreResult =
   | { readonly ok: true; readonly engine: GameEngine; readonly warnings: readonly WorldValidationIssue[] }
@@ -39,6 +62,7 @@ type PrivateState = DeepReadonly<GameState>
 
 // Apenas dados acíclicos, produzidos e possuídos pelo motor.
 function freezeOwnedData(value: object): void {
+  if (Object.isFrozen(value)) return
   const children: unknown[] = Object.values(value)
   for (const child of children) {
     if (typeof child === 'object' && child !== null) freezeOwnedData(child)
@@ -52,6 +76,12 @@ function copyState(state: PrivateState): GameState {
     ...state,
     rngState: { ...state.rngState },
     config: copyGameConfig(state.config),
+    governors: copyGovernors(state.governors),
+    decisionJournal: copyDecisionJournal(state.decisionJournal),
+    lastMonthlyClosing: state.lastMonthlyClosing && copyMonthlyClosing(state.lastMonthlyClosing),
+    countryNationalStates: Object.fromEntries(
+      Object.entries(state.countryNationalStates).map(([id, country]) => [id, country && copyCountryNationalState(country)]),
+    ),
     world: {
       ...world,
       tiles: world.tiles.map((tile) => ({ ...tile })),
@@ -63,9 +93,24 @@ function copyState(state: PrivateState): GameState {
 
 function createEngine(initialState: PrivateState, countryTerritorialStats: GameSnapshot['countryTerritorialStats']) {
   freezeOwnedData(initialState.world)
+  freezeOwnedData(initialState.config)
   freezeOwnedData(countryTerritorialStats)
 
-  function snapshotOf(state: PrivateState): GameSnapshot {
+  function snapshotOf(state: PrivateState, previous?: { state: PrivateState; snapshot: GameSnapshot }): GameSnapshot {
+    freezeOwnedData(state.countryNationalStates)
+    freezeOwnedData(state.governors)
+    freezeOwnedData(state.decisionJournal)
+    const countryNationalIndicators = previous?.state.countryNationalStates === state.countryNationalStates
+      ? previous.snapshot.countryNationalIndicators
+      : getAllCountryNationalIndicators(state.countryNationalStates, countryTerritorialStats, state.lastMonthlyClosing)
+    freezeOwnedData(countryNationalIndicators)
+
+    if (state.lastMonthlyClosing) freezeOwnedData(state.lastMonthlyClosing)
+    const lastMonthlyClosing = previous?.state.lastMonthlyClosing === state.lastMonthlyClosing
+      ? previous.snapshot.lastMonthlyClosing
+      : state.lastMonthlyClosing && projectMonthlyClosing(state.lastMonthlyClosing, state.countryNationalStates, state.config.balance.fiscal)
+    if (lastMonthlyClosing) freezeOwnedData(lastMonthlyClosing)
+
     return Object.freeze({
       seed: state.seed,
       day: state.day,
@@ -74,6 +119,11 @@ function createEngine(initialState: PrivateState, countryTerritorialStats: GameS
       selectedPlayerCountryId: state.selectedPlayerCountryId,
       world: state.world,
       countryTerritorialStats,
+      countryNationalStates: state.countryNationalStates,
+      governors: state.governors,
+      decisionJournal: state.decisionJournal,
+      countryNationalIndicators,
+      lastMonthlyClosing,
     })
   }
 
@@ -84,7 +134,7 @@ function createEngine(initialState: PrivateState, countryTerritorialStats: GameS
   }
 
   function accept(
-    changes: Pick<PrivateState, 'day'> | Pick<PrivateState, 'selectedPlayerCountryId'>,
+    changes: Pick<PrivateState, 'day'> | Pick<PrivateState, 'selectedPlayerCountryId' | 'governors'> | Pick<PrivateState, 'countryNationalStates' | 'decisionJournal'>,
     daysAdvanced?: number,
   ): CommandResult {
     const { state } = current
@@ -92,8 +142,14 @@ function createEngine(initialState: PrivateState, countryTerritorialStats: GameS
     if (!Number.isSafeInteger(revision)) {
       return reject('revision-limit-exceeded', 'A partida atingiu o limite de revisão.')
     }
-    const nextState = { ...state, ...changes, revision }
-    current = { state: nextState, snapshot: snapshotOf(nextState) }
+    const monthly = 'day' in changes
+      ? closeReachedMonths(state.day, changes.day, {
+        countryNationalStates: state.countryNationalStates, lastMonthlyClosing: state.lastMonthlyClosing, governors: state.governors,
+        decisionJournal: state.decisionJournal,
+      }, countryTerritorialStats, state.config.balance)
+      : {}
+    const nextState = { ...state, ...changes, ...monthly, revision }
+    current = { state: nextState, snapshot: snapshotOf(nextState, current) }
     return { ok: true, revision, events: [], ...(daysAdvanced === undefined ? {} : { daysAdvanced }) }
   }
 
@@ -113,7 +169,9 @@ function createEngine(initialState: PrivateState, countryTerritorialStats: GameS
     if (state.selectedPlayerCountryId !== null) {
       return reject('country-already-chosen', 'A nação desta partida já foi escolhida.')
     }
-    return accept({ selectedPlayerCountryId: countryId })
+    const governors = { ...state.governors }
+    delete governors[countryId]
+    return accept({ selectedPlayerCountryId: countryId, governors })
   }
 
   function advanceDays(command: object): CommandResult {
@@ -150,6 +208,20 @@ function createEngine(initialState: PrivateState, countryTerritorialStats: GameS
       switch (type) {
         case 'choose-country': return chooseCountry(command)
         case 'advance-days': return advanceDays(command)
+        case 'economic-action': {
+          const { state } = current
+          const action = preparePlayerEconomicAction(state, command)
+          if (!action.ok) return { ...action, revision: state.revision }
+          const { country, countryId, actionId } = action
+          const previous = state.countryNationalStates[countryId]
+          if (!previous) throw new Error('Estado nacional ausente ao registrar decisão.')
+          const decision = recordDecision(countryId, state.day, { kind: 'player' }, actionId, previous, country)
+          const { records, latest } = state.decisionJournal
+          return accept({
+            countryNationalStates: { ...state.countryNationalStates, [countryId]: country },
+            decisionJournal: { latest, records: { ...records, [countryId]: appendDecision(records[countryId], decision) } },
+          })
+        }
         default: return reject('unknown-command', 'Tipo de comando desconhecido.')
       }
     },
@@ -166,21 +238,50 @@ export function createGame(seed: string, config: Partial<GameConfig> = {}): Game
   const geographic = generateGeographicWorld(seed, config.terrain, config.provinceSize)
   if (!geographic.ok) return geographic
 
+  const { balance: balanceInput = initialBalanceConfig } = config
+  const balance = readBalanceConfig(balanceInput, '$.config.balance')
+  if (!balance.ok) {
+    return {
+      ok: false, stage: 'national', seed: geographic.seed,
+      failure: { reason: 'invalid-config', path: balance.path, message: `Parâmetro inicial inválido em ${balance.path}.` },
+    }
+  }
+
+  if (balance.config.initializationVersion !== nationalInitializationVersion) {
+    return {
+      ok: false, stage: 'national', seed: geographic.seed,
+      failure: {
+        reason: 'invalid-config', path: '$.config.balance.initializationVersion',
+        message: 'Use a versão de inicialização atual para criar uma nova partida.',
+      },
+    }
+  }
+
   const { world, terrain, provinceGeneration } = geographic
   const countryTerritorialStats = getAllCountryTerritorialStats(world)
+  const national = initializeNationalStates(geographic.seed, countryTerritorialStats, balance.config)
+  if (!national.ok) {
+    const { reason, countryId, message } = national
+    return { ok: false, stage: 'national', seed: geographic.seed, failure: { reason, countryId, message } }
+  }
 
   const initialState: PrivateState = {
     schemaVersion: gameSchemaVersion,
     seed: geographic.seed,
     config: {
       terrain: { width: terrain.width, height: terrain.height, ...terrain.generation.settings },
-      provinceSize: provinceGeneration.size,
+      provinceSize: { ...provinceGeneration.size },
+      balance: copyBalanceConfig(balance.config),
     },
     rngState: createRandom(JSON.stringify(['simulation', 1, geographic.seed])).getState(),
     day: 0,
     revision: 0,
     selectedPlayerCountryId: null,
     world,
+    countryNationalStates: national.countries,
+    governors: initializeGovernors(geographic.seed, national.countries),
+    decisionJournal: { records: {}, latest: {} },
+    lastMonthlyClosing: null,
   }
   return { ok: true, engine: createEngine(initialState, countryTerritorialStats) }
 }

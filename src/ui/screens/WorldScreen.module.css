@@ -28,7 +28,7 @@
 
 .exploration {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-columns: minmax(0, 1fr) clamp(20rem, 32vw, 27rem);
   align-items: start;
   gap: 1rem;
 }

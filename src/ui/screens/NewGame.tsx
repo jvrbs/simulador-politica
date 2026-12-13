@@ -24,6 +24,7 @@ function describeError(error: CreationError): string {
   switch (result.stage) {
     case 'validation':
       return result.failure.errors[0]?.message ?? 'O mundo gerado não passou pela validação.'
+    case 'national':
     case 'identities':
     case 'provincial':
       return result.failure.message

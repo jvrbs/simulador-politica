@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import type { SimulationClock } from '../../application/clock/simulationClock.ts'
 import type { GameSession } from '../../application/session/gameSession.ts'
 import type { SessionSnapshot } from '../../application/store/sessionStore.ts'
+import type { SubmitEconomicAction } from '../features/country/NationalPolicies.tsx'
 import type { CountryId } from '../../engine/model/world.ts'
 import type { CountryChoiceFeedback } from '../features/country/CountryPanel.tsx'
 import { AppHeader } from '../components/AppHeader.tsx'
@@ -27,10 +28,12 @@ export function GameShell({ session, clock, onExit, onSave, locked, canPlay, ren
   const snapshot = useGameSessionSnapshot(session)
   const { game } = snapshot
   const pending = useRef<{ session: GameSession } | null>(null)
+  const pendingEconomic = useRef<{ session: GameSession } | null>(null)
   const [feedback, setFeedback] = useState<(CountryChoiceFeedback & { session: GameSession }) | null>(null)
 
   useEffect(() => () => {
     if (pending.current?.session === session) pending.current = null
+    if (pendingEconomic.current?.session === session) pendingEconomic.current = null
   }, [session])
 
   async function chooseCountry(countryId: CountryId) {
@@ -62,6 +65,19 @@ export function GameShell({ session, clock, onExit, onSave, locked, canPlay, ren
     }
   }
 
+  const submitEconomicAction: SubmitEconomicAction = async (command) => {
+    if (locked || canPlay?.() === false || pendingEconomic.current?.session === session
+      || session.getSnapshot().status !== 'ready') return null
+    const request = { session }
+    pendingEconomic.current = request
+    try {
+      const result = await session.dispatch(command)
+      return pendingEconomic.current === request && session.getSnapshot().status === 'ready' ? result : null
+    } finally {
+      if (pendingEconomic.current === request) pendingEconomic.current = null
+    }
+  }
+
   return (
     <div className={`${layout.page} ${styles.gamePage}`}>
       <AppHeader>
@@ -86,6 +102,7 @@ export function GameShell({ session, clock, onExit, onSave, locked, canPlay, ren
             <WorldScreen
               game={game}
               onChooseCountry={snapshot.status === 'ready' && !locked ? chooseCountry : undefined}
+              onEconomicAction={snapshot.status === 'ready' && !locked ? submitEconomicAction : undefined}
               choiceFeedback={snapshot.status === 'ready' && feedback?.session === session ? feedback : null}
             />
           </>

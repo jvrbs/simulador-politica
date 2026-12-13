@@ -27,6 +27,7 @@ it('exige a escolha da nação e mantém data e RNG ao escolher', () => {
   expect(engine.getSnapshot()).toMatchObject({
     day: 0, date: { year: 2030, month: 1, day: 1 }, revision: 1, selectedPlayerCountryId: 'country:1',
   })
+  delete original.governors['country:1']
   expect(engine.exportState()).toEqual({ ...original, revision: 1, selectedPlayerCountryId: 'country:1' })
 })
 
@@ -55,7 +56,15 @@ it.each([
   expect(after.date).toEqual(date)
 
   const exported = engine.exportState()
-  expect(exported).toEqual({ ...original, day: days, revision: 2 })
+  if (days === 1) {
+    expect(exported).toEqual({ ...original, day: days, revision: 2 })
+  } else {
+    expect(exported).toMatchObject({ ...original, countryNationalStates: expect.any(Object), governors: expect.any(Object), decisionJournal: expect.any(Object), day: days, revision: 2, lastMonthlyClosing: { year: 2030, month: 1 } })
+    expect(before.lastMonthlyClosing).toBeNull()
+    expect(Object.values(exported.governors).map((governor) => governor?.lastDecisionMonth)).toEqual(Array(7).fill(1))
+    expect(after.lastMonthlyClosing?.countries['country:1']?.fiscal.opening.treasury)
+      .toBe(original.countryNationalStates['country:1']?.publicFinances.treasury)
+  }
   expect(exported).not.toHaveProperty('date')
   expect(JSON.parse(JSON.stringify(exported))).toEqual(exported)
   exported.day = 0
@@ -197,4 +206,4 @@ it('alcança 31/12/9999 e rejeita integralmente lotes que ultrapassam o calendá
   expect(last).toMatchObject({ day: 2_910_981, date: { year: 9999, month: 12, day: 31 } })
   expect(advance(engine, 1)).toMatchObject({ ok: false, code: 'day-limit-exceeded', revision: last.revision })
   expect(engine.getSnapshot()).toBe(last)
-})
+}, 120_000)

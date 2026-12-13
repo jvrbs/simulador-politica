@@ -1,4 +1,5 @@
 import { assert, expect, it, vi } from 'vitest'
+import { initialBalanceConfig } from '../../src/engine/config/balance.ts'
 import { initialProvinceSize, initialTerrainConfig } from '../../src/engine/config/terrain.ts'
 import { initialWorldConfig } from '../../src/engine/config/world.ts'
 import { createGame } from '../../src/engine/core/game.ts'
@@ -24,9 +25,9 @@ it('cria uma partida validada, sem país escolhido e com revisão zero', () => {
   const engine = newGame(seed)
   const state = engine.exportState()
   expect(state).toMatchObject({
-    schemaVersion: 2,
+    schemaVersion: 8,
     seed,
-    config: { terrain: initialTerrainConfig, provinceSize: initialProvinceSize },
+    config: { terrain: initialTerrainConfig, provinceSize: initialProvinceSize, balance: initialBalanceConfig },
     day: 0,
     revision: 0,
     selectedPlayerCountryId: null,
@@ -50,7 +51,7 @@ it('reproduz exatamente a partida com a mesma seed, parâmetros e comandos', () 
   const second = newGame('0', config)
   const geographic = generateGeographicWorld('0', config.terrain, config.provinceSize)
   assert(geographic.ok)
-  expect(first.exportState().config).toEqual(config)
+  expect(first.exportState().config).toEqual({ ...config, balance: initialBalanceConfig })
   expect(first.exportState().world).toEqual(geographic.world)
   expect(JSON.stringify(first.exportState())).toBe(JSON.stringify(second.exportState()))
   expect(first.getSnapshot()).toEqual(second.getSnapshot())

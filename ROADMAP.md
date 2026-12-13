@@ -4,10 +4,10 @@
 | --- | --- |
 | Versão | 0.1.0 |
 | Data | 2026-12-08 |
-| Estado | Fundação P1 concluída e aprovada pelo proprietário |
+| Estado | Fundação P1 e P2 concluídas e aprovadas pelo proprietário |
 | Referências | `GDD.md` v0.1.0; `ARCHITECTURE.md` v0.1.0 |
 | Plataforma | Navegador local; React + TypeScript; single-player |
-| Próximo marco | P2 — Mundo vivo, ainda não iniciado |
+| Próximo marco | P3 — Primeiro ciclo político jogável, ainda não iniciado |
 
 ## 1. Objetivo e regras de execução
 
@@ -33,8 +33,8 @@ O roadmap não é calendário nem compromisso de prazo. A ordem e a divisão das
 | P1.1 | P1.0 | Mundo procedural reproduzível e validado | Concluído |
 | P1.2 | P1.1 | Mapa navegável, inspeção e escolha de país | Concluído e aprovado pelo proprietário |
 | P1.3 | P1.2 | Calendário, relógio e persistência local | Concluído e aprovado pelo proprietário |
-| P2 | P1.3 | Simulação nacional autônoma por vários anos | Próximo marco. Não iniciado |
-| P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Pendente |
+| P2 | P1.3 | Simulação nacional autônoma por vários anos | Concluída e aprovada pelo proprietário |
+| P3 | P2 | Ciclo eleição → governo/oposição → próxima eleição | Próxima etapa, ainda não iniciada |
 | M1 | P3 | Política institucional e cargos nacionais | Pendente |
 | M2 | M1 | Desenvolvimento nacional e rotas comerciais | Pendente |
 | M3 | M2 | MVP integrado e validado em partidas reais | Pendente |
@@ -219,14 +219,14 @@ Esses débitos não bloqueiam o encerramento da fundação P1 no escopo aprovado
 
 ## 7. P2 — Mundo vivo
 
-**Estado atual.** Não iniciada.
+**Estado final.** O proprietário concluiu a revisão e aprovou o encerramento da P2. As oito tarefas estão concluídas. A configuração aprovada usa orçamento inicial de 22% do PIB, faixa de juros da IA de 4,5–5,5% e coeficiente de estímulo de 1,44. Os parâmetros formam a referência para os próximos ensaios.
 
 **Objetivo:** simular países por meses e anos sem intervenção humana, antes de introduzir a disputa eleitoral.
 
 | ID | Tarefa | Depende de |
 | --- | --- | --- |
 | P2-01 | Definir unidades e configuração inicial de PIB, população, tesouro, tributos e recursos | P1 |
-| P2-02 | Derivar produção nacional, demanda e déficit de alimentos/materiais, sem reservas complexas | 01 |
+| P2-02 | Projetar produção, demanda, consumo, déficit e descarte de alimentos e potencial de materiais, sem reservas | 01 |
 | P2-03 | Implementar fechamento mensal, arrecadação, gastos, saldo, tesouro e dívida básica conforme necessidade do protótipo | 01, 02 |
 | P2-04 | Implementar crescimento, inflação, desemprego e população; saúde/educação/qualidade de vida em versão mínima | 03 |
 | P2-05 | Catálogo inicial de ações econômicas e validação compartilhada de orçamento e autoridade | 03, 04 |
@@ -236,14 +236,38 @@ Esses débitos não bloqueiam o encerramento da fundação P1 no escopo aprovado
 
 Antes de implementar fórmulas, registrar parâmetros experimentais em `BALANCING.md`, com unidade, faixa válida, frequência, efeitos e teste. Separar estado persistido de indicadores derivados (PIB per capita, dívida/PIB, saldo). Fixar ordem mensal conforme arquitetura, evitando vantagens pela ordem de processamento. Mudanças automáticas valem para o ciclo seguinte salvo efeito imediato explicitamente definido. Não simular mercado global, moedas, câmbio, empresas ou indivíduos.
 
+P2-01 implementou o estado nacional inicial, a configuração efetiva, os seletores e a persistência no schema 3. Passaram 570 testes, os dez hashes geográficos originais, 46 verificações de mapa e 25 de IndexedDB no Firefox. Nos 300 mundos iniciais, todos os países atingiram o piso alimentar de 85%. A meta exploratória de seis países a pelo menos 95% ocorreu em 26 mundos. A comparação fiscal recomendou 22% para reduzir a pressão de caixa inicial. A P2-02 adota 22% como padrão experimental, com referência de financiamento e perfil alternativo em 24%. [Resultados de balanceamento](BALANCING.md#171-p2-01--300-mundos-e-seus-dois-perfis-orçamentários) · [Verificações e persistência](ARCHITECTURE.md#143-verificações-da-p2-01)
+
+P2-02 passou em 595 testes e preservou os dez hashes geográficos. Os 300 mundos inéditos, nos dois perfis demográficos, conservaram as quantidades físicas e cumpriram os pisos obrigatórios. A faixa de 0,25–0,50 milhão por hexágono passou a ser o padrão experimental após atingir a meta alimentar em 218/300 mundos. O Firefox passou nas 46 verificações de mapa, nas 25 nativas de IndexedDB e na restauração de envelopes P2-01 e P2-02. [Comparação demográfica](BALANCING.md#172-p2-02--densidade-e-recursos-em-300-mundos-inéditos) · [Verificações de compatibilidade](ARCHITECTURE.md#144-verificações-da-p2-02)
+
+P2-03 implementou o fechamento físico e fiscal, publicação atômica por lote e persistência do último período no schema 4. Passaram 630 testes, incluindo os 595 anteriores e os dez hashes geográficos, além de 46 verificações de mapa e 25 nativas de IndexedDB no Firefox. Os ensaios de 1, 5 e 10 anos compararam 22% e 24% com o mesmo estado de abertura em quatro seeds. O cenário sintético confirmou pagamento parcial de juros, corte operacional e recuperação fiscal após ajuste controlado. [Resultados fiscais](BALANCING.md#173-p2-03--fechamento-fiscal-por-1-5-e-10-anos) · [Validação](ARCHITECTURE.md#145-verificações-da-p2-03)
+
+P2-04 passou com 642 testes e os dez hashes geográficos. Foram executadas as 46 verificações de mapa e as 25 nativas de IndexedDB no Firefox, incluindo a restauração de indicadores evoluídos. Os perfis de 22% e 24% foram comparados nas quatro seeds de referência por 1, 5, 10, 50 e 100 anos e no smoke de 20 seeds por dez anos. O padrão de 22% mostrou menor exposição a crises fiscais persistentes. A cobertura alimentar de longo prazo e o efeito de decisões fiscais ainda estão em avaliação. [Ensaios de evolução](BALANCING.md#174-p2-04--evolução-no-motor-typescript-real) · [Verificações](ARCHITECTURE.md#146-verificações-da-p2-04)
+
+P2-05 implementou quatro ações econômicas, autoridade provisória da nação escolhida, cooldown por fechamentos e persistência no schema 6. Passaram 686 testes, os dez hashes geográficos, 46 verificações de mapa e 25 nativas de IndexedDB. Os ensaios pareados testaram cinco estratégias em quatro seeds por dez anos e encontraram uma trajetória de recuperação com ajuste fiscal, juros e estímulo. A resposta demográfica à escassez permanece 1,8, com 2,2 registrado como hipótese para a P2-08. [Estratégias e recuperação](BALANCING.md#175-p2-05--decisões-econômicas-por-dez-anos) · [Verificações](ARCHITECTURE.md#147-verificações-da-p2-05)
+
+A P2-06 acrescentou governantes estrangeiros e decisões econômicas mensais com Utility AI. Passaram 699 testes, dez hashes geográficos, 46 verificações de mapa e 25 nativas de IndexedDB. Os ensaios compararam quatro seeds em 10 e 50 anos e 20 seeds adicionais em dez anos. O cenário fiscal mostrou recuperação autônoma. A frequência de reversões e a estratégia de juros menores com estímulo permanente seguem como questões de balanceamento para P2-08. [Ensaios e exemplos](BALANCING.md#176-p2-06--mundos-estáticos-e-autônomos) · [Verificações](ARCHITECTURE.md#148-verificações-da-p2-06)
+
+A P2-07 acrescentou o painel nacional com quatro áreas, ações econômicas pela sessão e histórico de até 60 decisões por país no schema 8. Passaram 709 testes, dez hashes geográficos, 46 verificações de mapa e 25 verificações nativas de IndexedDB. O roteiro com Arraélia confirmou a receita do fechamento, decisões autônomas, cooldowns e continuidade após recarga e reinício. [Painel e histórico](ARCHITECTURE.md#63-painel-nacional-e-decisões-na-p2-07) · [Verificações](ARCHITECTURE.md#149-verificações-da-p2-07)
+
+A P2-08 auditou os fechamentos em partidas de 10, 50 e 100 anos e consolidou os parâmetros do balanceamento 5. A calibração final comparou 1.344 partidas, com 6.604.800 transições país-mês verificadas. [Calibração integrada](BALANCING.md#179-p2-08--calibração-integrada)
+
 ### Aceitação P2
 
-- [ ] Todos os oito países evoluem por pelo menos dez anos sem jogador; testes adicionais de 50 e 100 anos investigam instabilidade. Não estabelecer tempo de execução sem medir.
-- [ ] Valores finitos; população e PIB positivos; indicadores limitados; tesouro/dívida e déficit registrados conforme regras; sem criação de recursos por erro.
-- [ ] Decisões inválidas são rejeitadas sem alterar estado/RNG; NPCs respeitam as mesmas regras do jogador.
-- [ ] Perfis diferentes produzem comportamentos observavelmente distintos; decisões podem ser explicadas pelo log.
-- [ ] Painel permite acompanhar evolução nacional; medir geração, custo por tick e lote de avanço antes de decidir por Worker.
-- [ ] Nenhuma crise é automaticamente impossível de recuperar por bug ou crescimento matemático descontrolado.
+| Critério | Classificação | Evidência ou pendência |
+| --- | --- | --- |
+| Oito países por dez anos, com investigação de 50 e 100 anos | Aprovado com evidência | 1.120 partidas pareadas na matriz da calibração, 224 na reserva e nas seeds independentes. O ensaio anterior também verificou 32 partidas a 35% e 55% de água. |
+| Domínios, contabilidade fiscal e conservação física | Aprovado com evidência | 5.529.600 transições país-mês na matriz pareada e 1.075.200 nas coortes adicionais, sem falhas detectadas. As emissões respeitaram o PIB de abertura. |
+| Autoridade, regras comuns e rejeição sem alteração de estado ou RNG | Aprovado com evidência | Nenhuma ação autônoma inválida aplicada. 719 testes cobrem também atomicidade, identificação de adulteração do histórico, cooldown e restauração. O Firefox confirmou bloqueio de comandos estrangeiros e descarte da resposta tardia. |
+| Diversidade de perfis e decisão explicável pelo histórico | Aprovado com evidência | As dez escolhas autônomas foram observadas na matriz de cinquenta anos. Teste de ideologias com o mesmo sorteio e histórico estrangeiro consultado no Firefox. |
+| Painel acompanha a evolução da partida | Aprovado no escopo da P2 | O roteiro em Firefox verificou quatro resoluções, ações, histórico e restauração. O proprietário aprovou o marco após a revisão final. |
+| Desempenho e necessidade de Worker | Aprovado com evidência | Fechamento de oito governantes com P95 de 0,50 ms no ensaio Node. O trecho a 10× teve zero redesenhos adicionais do Canvas em desenvolvimento e produção. Worker adiado. |
+| Recuperação de crises macroeconômicas e ausência de crescimento matemático descontrolado | Aprovado com evidência | Recuperação de financiamento, emprego, inflação e crescimento nas fixtures de 50 anos. Comandos autorizados e rota de ajuste fiscal preservados. Nenhum país da matriz excedeu dez vezes o PIB per capita inicial em 50 anos. |
+| Sustentabilidade e equilíbrio entre políticas | Limitações em acompanhamento | A calibração foi aprovada para a P2. Permanecem dívida mais alta em perfis autônomos, cortes no perfil estático de 24% e vantagem de renda com juros baixos e estímulo. |
+| Saves compatíveis e tratamento de versões anteriores | Aprovado no escopo da P2 | Continuidade após restauração e 25 verificações nativas de IndexedDB. Saves incompatíveis são identificados e preservados. Migrações automáticas ficam fora da P2. |
+| Correção direta de escassez física persistente | Limitação deliberadamente adiada | A sensibilidade demográfica modera a demanda. Comércio e investimento produtivo pertencem à M2. |
+
+[Metodologia e resultados](BALANCING.md#179-p2-08--calibração-integrada) · [Verificação final](ARCHITECTURE.md#1411-verificações-da-calibração-final-da-p2-08)
 
 **Aprendizado:** funções puras, testes de integração headless, estado derivado, formulários controlados e comunicação de comandos com o motor. React não calcula as regras econômicas.
 
@@ -401,6 +425,8 @@ As metas de 100 seeds, etapas finas, gates, sequência de aprendizado e sugestã
 - [x] Começar por **P1.0-01**, inspecionando o ambiente e repositório. Não inicializar Vite por cima de arquivos existentes sem revisar o diretório.
 - [x] Encerrar a fundação P1 após a aprovação das seis tarefas da P1.3 e dos sete critérios de aceitação.
 
-O próximo marco previsto é a P2. Sua execução ainda não foi iniciada.
+- [x] Encerrar a P2 após a revisão final e a aprovação do proprietário.
+
+A P3 é a próxima etapa e ainda não foi iniciada. A revisão independente do marco publicado vem antes de iniciar a próxima tarefa.
 
 Atualizar este documento conforme cada entrega for verificada. O marco ativo deve representar o trabalho real, e não uma estimativa automática de progresso.
